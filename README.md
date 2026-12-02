@@ -253,7 +253,8 @@ recomputes nothing a verdict file does not already hold, and never reads
   - the trigger: the `trigger: ...` line of the manifest's `notes` (#24), or
     `null`;
   - the suite label, if any.
-- **`history.json`:** every run's rows, oldest first.
+- **`history.json`:** every run's rows, sorted by key (family, protocol,
+  reference, metric), then oldest first within each key.
 - **`latest.json`:** per key, the row of the newest current run. The site's
   leaderboard reads this one (swarm-routing/swarm-routing.github.io#12).
 - **Checks:** `overview.py check` fails on any drift, byte for byte, in CI and

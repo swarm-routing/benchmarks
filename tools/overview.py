@@ -14,7 +14,8 @@ raw cells and never from legacy/ (ADR-0003): it recomputes nothing a verdict
 file does not already hold. One row per (family, protocol, reference, metric)
 and run:
   - history.json holds every run's rows, superseded ones included (`current`
-    false), oldest first;
+    false), sorted by key (family, protocol, reference, metric), then oldest
+    first within each key;
   - latest.json holds, per key, the row of the newest current run (by date,
     then run name).
 Each row names the run, its date, the protocol's module commit, the base and
