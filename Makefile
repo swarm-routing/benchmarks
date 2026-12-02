@@ -30,6 +30,7 @@ test: ## the fast tests CI runs on every PR
 	python3 -I tools/validate_run.py legacy all
 	python3 -I tools/import_anthocnet.py --self-test
 	python3 -I tools/release/runs_notes.py --self-test
+	python3 -I tools/release_run.py --self-test
 	python3 -I tools/validate_run.py immutable --base $(BASE)
 
 lint: ## static checks, no changes

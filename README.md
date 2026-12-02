@@ -129,6 +129,29 @@ reference arm in every scenario and every other arm admitted. A family added
 later never fails a merged run. `validate_run.py all` also checks the shape of
 every suite file.
 
+## Release runs
+
+A release starts a run of the global suite (#24):
+[`release-run.yml`](.github/workflows/release-run.yml) takes a
+`repository_dispatch` of type `protocol-release`
+(`{repository, tag, commit}`), `ns3-release` (`{ref, digest}`) or
+`tool-release` (`{repository, tag, commit}`), or the same by hand.
+`tools/release_run.py` validates the payload and writes one ns3-campaign plan
+per protocol from `suites/global.toml`:
+
+- a protocol release runs that protocol;
+- an ns-3 or tool release reruns every admitted protocol at its latest
+  release. An ns-3 release runs only once the suite's `base_image` names it,
+  so the suite is bumped by its own PR first. A tool release puts the harness
+  (`routing-bench`) at the tool's commit.
+
+Each protocol's dependencies come from the `dependencies: |` block of its
+`benchmark-cell.yml` at the released commit. The plan's header records the
+trigger, and the run's manifest carries it in `notes`. Runs queue one at a
+time. Dispatching the plans and opening the run PR are not wired yet (#24):
+until they are, the workflow uploads the plans and they are dispatched as
+README "Adding a run" says.
+
 ## Corrections
 
 A merged run is never edited or deleted (golden rule 10); CI fails a PR that

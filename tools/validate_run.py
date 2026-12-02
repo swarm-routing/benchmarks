@@ -62,7 +62,8 @@ What a full check enforces:
 What a suite check enforces (suites/<name>.toml, ADR-0002 item 3): exactly the
 keys schema_version (1), name (the file's), reference, first_seed, seeds (>= 20),
 base_image (an immutable -optimized-<sha7> ref and its digest), admitted (the
-protocols other than the reference; a label needs its evidence URL) and
+protocols other than the reference: each its repo, and optionally subdir or
+install; a label needs its evidence URL) and
 families (each exactly its parameters).
 
 What a legacy check enforces (legacy/<source>/<cell>/, ADR-0003): the manifest
@@ -559,6 +560,8 @@ SUITE_URL = re.compile(
     r"^https://github\.com/swarm-routing/benchmarks/blob/([0-9a-f]{40})/"
     r"suites/([a-z0-9][a-z0-9._-]*)\.toml$"
 )
+ADMITTED_KEYS = {"repo", "subdir", "install", "label", "evidence"}
+SUITE_REPO = re.compile(r"^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$")
 SUITE_KEYS = {
     "schema_version",
     "name",
@@ -606,8 +609,10 @@ def suite_errors(s, name):
         if s["reference"] in adm:
             errs.append(f"admitted: {s['reference']} is the reference arm")
         for arm, a in adm.items():
-            if not isinstance(a, dict) or set(a) - {"label", "evidence"}:
-                errs.append(f"admitted.{arm}: takes only label and evidence")
+            if not isinstance(a, dict) or set(a) - ADMITTED_KEYS:
+                errs.append(f"admitted.{arm}: takes only {', '.join(sorted(ADMITTED_KEYS))}")
+            elif not SUITE_REPO.match(str(a.get("repo", ""))):
+                errs.append(f"admitted.{arm}: repo is not owner/repo")
             elif "label" in a and not str(a.get("evidence", "")).startswith("https://"):
                 errs.append(f"admitted.{arm}: a label needs its evidence URL")
     fam = s["families"]
@@ -1367,6 +1372,7 @@ def _suite_text(m, families):
         f'ref = "{m["base_image"]["ref"]}"',
         f'digest = "{m["base_image"]["digest"]}"',
         "[admitted.ara]",
+        'repo = "swarm-routing/ARA"',
         'label = "anchor: written infeasibility verdict"',
         'evidence = "https://example.invalid/verdict"',
     ]
@@ -1385,8 +1391,10 @@ def _suite_self_test(expect, failures, example, arms, seeds):
     for key, value, needle in (
         ("seeds", 10, ">= 20"),
         ("extra", 1, "not a suite key"),
-        ("admitted", {"aodv": {}}, "is the reference arm"),
-        ("admitted", {"ara": {"label": "x"}}, "needs its evidence URL"),
+        ("admitted", {"aodv": {"repo": "a/b"}}, "is the reference arm"),
+        ("admitted", {"ara": {"repo": "a/b", "label": "x"}}, "needs its evidence URL"),
+        ("admitted", {"ara": {"label": "x"}}, "repo is not owner/repo"),
+        ("admitted", {"ara": {"repo": "a/b", "x": 1}}, "takes only"),
         ("base_image", {"ref": "ghcr.io/x:latest-optimized", "digest": "sha256:0"}, "immutable"),
     ):
         bad = {**good, key: value}
