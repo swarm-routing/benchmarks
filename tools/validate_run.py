@@ -812,9 +812,9 @@ def suite_errors(s, name, planning=True):
         for arm, a in adm.items():
             if not isinstance(a, dict) or set(a) - ADMITTED_KEYS:
                 errs.append(f"admitted.{arm}: takes only {', '.join(sorted(ADMITTED_KEYS))}")
-            elif (planning or "repo" in a) and not SUITE_REPO.match(str(a.get("repo", ""))):
+            elif (planning or "repo" in a) and not SUITE_REPO.fullmatch(str(a.get("repo", ""))):
                 errs.append(f"admitted.{arm}: repo is not owner/repo")
-            elif "subdir" in a and not SUITE_SUBDIR.match(str(a["subdir"])):
+            elif "subdir" in a and not SUITE_SUBDIR.fullmatch(str(a["subdir"])):
                 errs.append(f"admitted.{arm}: subdir is not a module directory ([A-Za-z0-9._/-]+)")
             elif "label" in a and not str(a.get("evidence", "")).startswith("https://"):
                 errs.append(f"admitted.{arm}: a label needs its evidence URL")
@@ -1783,6 +1783,8 @@ def _suite_self_test(expect, failures, example, arms, seeds):
         ("admitted", {"ara": {"label": "x"}}, "repo is not owner/repo"),
         ("admitted", {"ara": {"repo": "a/b", "x": 1}}, "takes only"),
         ("admitted", {"ara": {"repo": "a/b", "subdir": 'ns3"bad'}}, "subdir is not a module"),
+        ("admitted", {"ara": {"repo": "a/b", "subdir": "ns3\n"}}, "subdir is not a module"),
+        ("admitted", {"ara": {"repo": "a/b\n"}}, "repo is not owner/repo"),
         ("base_image", {"ref": "ghcr.io/x:latest-optimized", "digest": "sha256:0"}, "immutable"),
     ):
         bad = {**good, key: value}
