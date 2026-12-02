@@ -24,7 +24,9 @@ and nrl, percentile bootstrap for delay99; the two-sided Wilcoxon p; the
 verdict word). The reference arm is the pre-registration's: a plan file's
 `reference`, or the reference of the suite its URL pins (README "Suites"). A
 comparison carries the pinned suite's label for its arm, if any. The file
-serialises the reader's result; nothing is rounded or typed. Only runs/ is
+serialises the reader's result, each number rounded once to DIGITS (12)
+significant digits so it regenerates byte for byte on any platform; nothing
+is typed. Only runs/ is
 read, never legacy/ (ADR-0003). Stdlib only, besides the reader.
 """
 
@@ -52,6 +54,18 @@ READER = {
     "commit": "8c1a9b36d1aa4f20242b24b8692c69256b1f8564",
     "function": "ns3_tool.bench_parse.paired_stats",
 }
+
+
+# Every number is written rounded once to this many significant digits: the
+# reader's last bit follows the platform's libm (the Wilcoxon p differed by 1
+# ulp between a cloud container and ubuntu-latest; RCAPA ticket in
+# swarm-routing/sim-tools pending, #196), and a verdict
+# must regenerate byte for byte anywhere (golden rules 5 and 12).
+DIGITS = 12
+
+
+def _fixed(x):
+    return None if x is None else float(f"{x:.{DIGITS}g}")
 
 
 class Refused(Exception):
@@ -120,7 +134,12 @@ def run_verdict(run_dir, reader, repo=REPO):
                 row["label"] = labels[arm]
             row["n"] = n
             row["metrics"] = {
-                k: {"delta": d, "ci95_lo": lo, "ci95_hi": hi, "p": p}
+                k: {
+                    "delta": _fixed(d),
+                    "ci95_lo": _fixed(lo),
+                    "ci95_hi": _fixed(hi),
+                    "p": _fixed(p),
+                }
                 for k, (d, lo, hi, p) in stats.items()
             }
             row["verdict"] = word
@@ -285,6 +304,13 @@ def self_test():
             [("grid-rwp", "ara", 3)],
         )
         expect("delta serialised", doc["comparisons"][0]["metrics"]["pdr"]["delta"], 1.0)
+        # the CI case: 1 ulp apart on two platforms, one value in the file
+        expect(
+            "1 ulp apart",
+            (_fixed(9.542330812821151e-05), _fixed(9.54233081282115e-05)),
+            (9.54233081282e-05,) * 2,
+        )
+        expect("None stays None", _fixed(None), None)
         expect("no drift", drift(out, out), [])
         with tempfile.TemporaryDirectory() as other:
             with open(os.path.join(other, "2026-12-02-x.json"), "w", encoding="utf-8") as f:
