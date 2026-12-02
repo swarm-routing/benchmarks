@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 # Copyright (c) 2026 Daniel Joppi (https://github.com/swarm-routing)
 # SPDX-License-Identifier: MIT OR GPL-2.0-only
-"""The verdict file of every recorded run, computed by the pinned reader (#89).
+"""The verdict file of every recorded run, computed by the pinned reader, and the runs index (#89).
 
   verdicts.py write --ns3-tools PYDIR [--runs DIR] [--out DIR]
-                        write verdicts/<run>.json for every run under runs/
+                        write verdicts/<run>.json for every run under runs/,
+                        and verdicts/index.json (schemas/runs-index.schema.json)
   verdicts.py check --ns3-tools PYDIR [--runs DIR] [--out DIR]
                         regenerate in a temporary directory and fail unless
                         verdicts/ is exactly that, byte for byte (golden rule 12)
@@ -28,6 +29,11 @@ serialises the reader's result, each number rounded once to DIGITS (12)
 significant digits so it regenerates byte for byte on any platform; nothing
 is typed. Only runs/ is
 read, never legacy/ (ADR-0003). Stdlib only, besides the reader.
+
+The index lists every run (by directory name) with its manifest's pins, each
+scenario's family (its name), the suite it pins, the run it supersedes and the
+runs that supersede it, and its verdict file's path. It is a function of the
+tree alone, so it regenerates byte for byte.
 """
 
 import argparse
@@ -48,6 +54,7 @@ import validate_run  # noqa: E402  (this directory; dual-licensed)
 REPO = validate_run.REPO
 RUNS_DIR = os.path.join(REPO, "runs")
 VERDICTS_DIR = os.path.join(REPO, "verdicts")
+INDEX = "index.json"
 READER = {
     "repo": "swarm-routing/sim-tools",
     "tag": "v1.2.0",
@@ -176,6 +183,10 @@ def write_all(runs_root, out, reader, repo=REPO):
         with open(path, "w", encoding="utf-8") as f:
             f.write(json.dumps(doc, indent=2) + "\n")
         written.append(path)
+    path = os.path.join(out, INDEX)
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(validate_run.index_text(runs_root))
+    written.append(path)
     return written
 
 
@@ -186,6 +197,12 @@ def drift(want_dir, have_dir):
     have = {f for f in os.listdir(have_dir) if mine(f)} if os.path.isdir(have_dir) else set()
     out = [f"verdicts/{f}: missing (a run without its verdict file)" for f in sorted(want - have)]
     out += [f"verdicts/{f}: no run of that name" for f in sorted(have - want)]
+    if INDEX not in os.listdir(have_dir) if os.path.isdir(have_dir) else True:
+        out.append(f"verdicts/{INDEX}: missing")
+    elif not filecmp.cmp(
+        os.path.join(want_dir, INDEX), os.path.join(have_dir, INDEX), shallow=False
+    ):
+        out.append(f"verdicts/{INDEX}: differs from the regenerated index (hand-edited or stale)")
     for f in sorted(want & have):
         if not filecmp.cmp(os.path.join(want_dir, f), os.path.join(have_dir, f), shallow=False):
             out.append(f"verdicts/{f}: differs from the regenerated file (hand-edited or stale)")
@@ -268,9 +285,12 @@ def _fixture(root, prereg, arms=("ara", "aodv"), plan="reference = 'aodv'\n"):
     with open(os.path.join(run, "plan.toml"), "w", encoding="utf-8") as f:
         f.write(plan)
     m = {
+        **validate_run.load_json(validate_run.EXAMPLE_PATH),
         "preregistration": prereg,
         "scenarios": [{"name": "grid-rwp", "arms": list(arms), "parameters": {}}],
-        "files": [{"path": "cells/a.txt", "kind": "cell", "scenario": "grid-rwp"}],
+        "files": [
+            {"path": "cells/a.txt", "kind": "cell", "scenario": "grid-rwp", "sha256": "0" * 64}
+        ],
     }
     with open(os.path.join(run, "manifest.json"), "w", encoding="utf-8") as f:
         json.dump(m, f)
@@ -322,12 +342,23 @@ def self_test():
         )
         expect("None stays None", _fixed(None), None)
         expect("no drift", drift(out, out), [])
+        idx = validate_run.load_json(os.path.join(out, INDEX))
+        ischema = validate_run.load_json(validate_run.INDEX_SCHEMA_PATH)
+        expect("index schema enforced", validate_run.unsupported_keywords(ischema), [])
+        expect("index lists the run", [r["run"] for r in idx["runs"]], ["2026-12-02-x"])
+        expect("index family", idx["runs"][0]["scenarios"][0]["family"], "grid-rwp")
+        expect(
+            "index prereg path", idx["runs"][0]["preregistration"], "runs/2026-12-02-x/plan.toml"
+        )
         with tempfile.TemporaryDirectory() as other:
             with open(os.path.join(other, "2026-12-02-x.json"), "w", encoding="utf-8") as f:
                 f.write("{}\n")
             with open(os.path.join(other, "2026-01-01-gone.json"), "w", encoding="utf-8") as f:
                 f.write("{}\n")
+            with open(os.path.join(other, INDEX), "w", encoding="utf-8") as f:
+                f.write("{}\n")
             got = drift(out, other)
+            expect("hand-edited index", any(f"{INDEX}: differs" in e for e in got), True)
             expect("hand-edited", any("differs from the regenerated" in e for e in got), True)
             expect("orphan", any("no run of that name" in e for e in got), True)
             expect(

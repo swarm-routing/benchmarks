@@ -22,6 +22,7 @@ in `changelog` mode (the workflow captures Commitizen's stdout as notes).
 
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -68,6 +69,11 @@ def new_runs(root, prev_tag):
     ]
 
 
+# A run's verdict file (#89); verdicts/index.json and the other aggregates change
+# with every run and are not listed.
+RUN_VERDICT = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}-[a-z0-9][a-z0-9._-]*\.json$")
+
+
 def new_verdicts(root, prev_tag):
     d = os.path.join(root, "verdicts")
     if not os.path.isdir(d):
@@ -76,6 +82,7 @@ def new_verdicts(root, prev_tag):
         os.path.relpath(os.path.join(p, f), root).replace(os.sep, "/")
         for p, _, fs in os.walk(d)
         for f in fs
+        if RUN_VERDICT.match(f)
     )
     if not tag_exists(prev_tag, root):
         return files
@@ -247,7 +254,8 @@ def self_test():
             },
         )
         os.makedirs(os.path.join(d, "verdicts"))
-        open(os.path.join(d, "verdicts", "v.csv"), "w").write("x\n")
+        open(os.path.join(d, "verdicts", "2026-02-01-b.json"), "w").write("{}\n")
+        open(os.path.join(d, "verdicts", "index.json"), "w").write("{}\n")
         second = "\n".join(section(d, "v0.1.0", "v0.2.0"))
         assert (
             "#### [`runs/2026-02-01-b`]" in second and "#### [`runs/2026-01-01-a`]" not in second
@@ -255,7 +263,8 @@ def self_test():
         assert (
             "Supersedes:** `runs/2026-01-01-a`" in second
             and "3 (1, 3, 1000000000000)" in second
-            and "verdicts/v.csv" in second
+            and "verdicts/2026-02-01-b.json" in second
+            and "verdicts/index.json" not in second
         ), second
         git("tag", "v0.2.0", cwd=d)
         assert "No run added" in "\n".join(section(d, "v0.2.0", "v0.2.1"))
