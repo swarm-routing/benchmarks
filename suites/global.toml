@@ -36,9 +36,15 @@ digest = "sha256:5585a93c5cea1980592539e2d26a4e111e0ff4b0cc63b3dfd6ea5de459d80d3
 # (maintainer decision on #23, 2026-12-02); such a protocol carries `label`,
 # shown next to its numbers wherever they are reported, so no reader takes
 # them for a reproduction of the paper's trend, and `evidence`, the verdict.
+# `repo` is where its releases come from; `subdir` the module's directory in
+# it, or `install` the command that stages it (tools/release_run.py, #24).
 [admitted.anthocnet]
+repo = "swarm-routing/AntHocNet"
+install = 'make -s install-ns3 NS3DIR="$NS3DIR" BASELINES=0'
 
 [admitted.ara]
+repo = "swarm-routing/ARA"
+subdir = "ns3"
 label = "anchor: written infeasibility verdict"
 evidence = "https://github.com/swarm-routing/ARA/blob/36c820a1b6f2570f2a40991259402e3bc4da5b2f/docs/benchmarks/v0.3.0-anchor.md"
 

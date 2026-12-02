@@ -29,6 +29,7 @@ schemas/markers/v<N>.json       the marker-line contract versions the data may u
 schemas/examples/               an example manifest that validates (made-up digests and commits)
 tools/validate_run.py           the validator CI runs (+ test_validate_run.py): runs, legacy cells, immutability — MIT OR GPL-2.0-only
 tools/import_anthocnet.py       imports one family of AntHocNet's results/cells/ from a release tag into legacy/anthocnet/ (+ test_import_anthocnet.py) — MIT OR GPL-2.0-only
+tools/release_run.py            a release trigger's payload -> one ns3-campaign plan per protocol, from suites/global.toml (#24; release-run.yml) — MIT OR GPL-2.0-only
 tools/release/                  the dataset release (#39): dist.sh (`make dist`: benchmarks-<ver>.tar.gz), runs_notes.py
                                 (Commitizen's pre-bump hook: the runs a release adds, with their pins, into CHANGELOG.md) — MIT OR GPL-2.0-only
 .cz.toml, CITATION.cff          SemVer releases through swarm-routing/.github's reusable-release.yml (release.yml); type: dataset
@@ -54,6 +55,7 @@ python3 -I tools/import_anthocnet.py --src ../AntHocNet --tag v2.6.1 --family st
 ruff check tools && ruff format --check tools       # the org ruff.toml, as reusable-python-ci.yml
 make check                                          # lint (actionlint, ruff), test (self-tests, the example manifest, every run and legacy cell, immutable --base $(BASE), default origin/main), headers, org-sync check
 python3 -I tools/release/runs_notes.py --self-test  # the release notes' runs section, on a fixture repo
+python3 -I tools/release_run.py --self-test         # a release trigger's payload and the plans it generates
 make dist                                           # benchmarks-<ver>.tar.gz in dist/, deterministic
 ```
 

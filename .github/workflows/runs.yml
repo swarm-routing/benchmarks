@@ -44,6 +44,8 @@ jobs:
         run: python3 -I tools/validate_run.py --self-test
       - name: Release-notes self-test (the runs each release adds, #39)
         run: python3 -I tools/release/runs_notes.py --self-test
+      - name: Release-run self-test (the plans a release trigger runs, #24)
+        run: python3 -I tools/release_run.py --self-test
       - name: The example manifest validates
         run: python3 -I tools/validate_run.py manifest schemas/examples/manifest.example.json
       - name: Every run validates (a directory without a manifest fails)
