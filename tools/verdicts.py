@@ -58,8 +58,8 @@ READER = {
 
 # Every number is written rounded once to this many significant digits: the
 # reader's last bit follows the platform's libm (the Wilcoxon p differed by 1
-# ulp between a cloud container and ubuntu-latest; RCAPA ticket in
-# swarm-routing/sim-tools pending, #196), and a verdict
+# ulp between a cloud container and ubuntu-latest: RCAPA NST-001,
+# swarm-routing/sim-tools#444), and a verdict
 # must regenerate byte for byte anywhere (golden rules 5 and 12).
 DIGITS = 12
 
