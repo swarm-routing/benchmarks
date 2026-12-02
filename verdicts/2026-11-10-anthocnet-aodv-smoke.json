@@ -1,0 +1,65 @@
+{
+  "schema_version": 1,
+  "run": "2026-11-10-anthocnet-aodv-smoke",
+  "reader": {
+    "repo": "swarm-routing/sim-tools",
+    "tag": "v1.2.0",
+    "commit": "8c1a9b36d1aa4f20242b24b8692c69256b1f8564",
+    "function": "ns3_tool.bench_parse.paired_stats"
+  },
+  "reference": "aodv",
+  "comparisons": [
+    {
+      "scenario": "grid-rwp",
+      "arm": "anthocnet",
+      "n": 20,
+      "metrics": {
+        "pdr": {
+          "delta": 11.555,
+          "ci95_lo": 10.4412114812,
+          "ci95_hi": 12.6687885188,
+          "p": 9.54233081282e-05
+        },
+        "delay99": {
+          "delta": -200.95,
+          "ci95_lo": -259.25,
+          "ci95_hi": -140.7,
+          "p": 0.00017501898101
+        },
+        "nrl": {
+          "delta": -20.4205,
+          "ci95_lo": -21.3822275066,
+          "ci95_hi": -19.4587724934,
+          "p": 1.90734863281e-06
+        }
+      },
+      "verdict": "PAIRED-IMPROVED"
+    },
+    {
+      "scenario": "static-mesh",
+      "arm": "anthocnet",
+      "n": 20,
+      "metrics": {
+        "pdr": {
+          "delta": 3.89,
+          "ci95_lo": 2.98238250544,
+          "ci95_hi": 4.79761749456,
+          "p": 9.54233081282e-05
+        },
+        "delay99": {
+          "delta": -224.4,
+          "ci95_lo": -256.35,
+          "ci95_hi": -195.4,
+          "p": 1.90734863281e-06
+        },
+        "nrl": {
+          "delta": -14.317,
+          "ci95_lo": -15.7008414216,
+          "ci95_hi": -12.9331585784,
+          "p": 1.90734863281e-06
+        }
+      },
+      "verdict": "PAIRED-IMPROVED"
+    }
+  ]
+}

@@ -129,7 +129,7 @@
       }
     },
     "preregistration": {
-      "description": "The plan written before the run: a file in the run directory (listed in files) or a pinned URL (a blob at a commit, or an issue).",
+      "description": "The plan written before the run: a file in the run directory (listed in files) or a pinned URL (a blob at a commit, or an issue). This schema alone accepts both, so a manifest checked on its own (validate_run.py manifest, the example) may point to an issue; a run is stricter (validate_run.py check, #89): its plan file must be TOML with a `reference` among every scenario's arms, or its URL a suite pinned at a commit, so its verdict can name the reference arm.",
       "anyOf": [
         {
           "type": "object",

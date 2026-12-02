@@ -15,7 +15,7 @@ BUILD_ARGS ?=
 BASE      ?= origin/main
 
 .DEFAULT_GOAL := help
-.PHONY: help build test lint format check clean shell ci headers org-sync-check org-tools dist
+.PHONY: help build test lint format check clean shell ci headers org-sync-check org-tools dist reader
 
 help: ## list the targets
 	@awk 'BEGIN{FS=":.*## "} /^[a-zA-Z0-9_-]+:.*## /{printf "  %-16s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -32,6 +32,9 @@ test: ## the fast tests CI runs on every PR
 	python3 -I tools/release/runs_notes.py --self-test
 	python3 -I tools/release_run.py --self-test
 	python3 -I tools/validate_run.py immutable --base $(BASE)
+	python3 -I tools/verdicts.py --self-test
+	$(MAKE) --no-print-directory reader
+	python3 -I tools/verdicts.py check --ns3-tools "$(READER_DIR)/python"
 
 lint: ## static checks, no changes
 	actionlint
@@ -62,6 +65,15 @@ ci: check ## exactly what CI runs
 RELEASE_VERSION ?= $(shell sed -n 's/^version = "\(.*\)"$$/\1/p' .cz.toml)
 dist: ## the release asset in dist/: benchmarks-<ver>.tar.gz (every run validated first)
 	tools/release/dist.sh $(RELEASE_VERSION) dist
+
+# The reader every verdict is computed with (#89): swarm-routing/sim-tools at the
+# commit tools/verdicts.py pins, fetched shallow into READER_DIR.
+READER_DIR ?= $(HOME)/.cache/swarm-routing/sim-tools-reader
+reader: ## fetch the pinned verdict reader (sim-tools) into READER_DIR
+	@set -e; set -- $$(python3 -I tools/verdicts.py pin); \
+	[ -d "$(READER_DIR)/.git" ] || { git init -q "$(READER_DIR)" && git -C "$(READER_DIR)" remote add origin "https://github.com/$$1"; }; \
+	[ "$$(git -C "$(READER_DIR)" rev-parse -q --verify HEAD 2>/dev/null)" = "$$3" ] || \
+	  { git -C "$(READER_DIR)" fetch -q --depth 1 origin "$$3" && git -C "$(READER_DIR)" checkout -q --detach FETCH_HEAD; }
 
 # org-sync:begin org-tools
 # The org tooling (check-headers, org-sync): a shallow clone, refreshed to ORG_REF,
