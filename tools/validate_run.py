@@ -595,13 +595,38 @@ def check_all(root):
 # scenarios x non-reference arms.
 
 
-def verdict_errors(doc, m, run_name):
+def preregistered_reference(run_dir, m, repo=REPO):
+    """The reference arm the run's pre-registration names (a TOML plan's
+    `reference`, or the pinned suite's), or None when it names none: run_errors
+    reports that."""
+    pre = m["preregistration"]
+    try:
+        if "path" in pre:
+            with open(os.path.join(run_dir, pre["path"]), "rb") as f:
+                ref = tomllib.load(f).get("reference")
+        else:
+            hit = SUITE_URL.match(pre["url"])
+            if not hit:
+                return None
+            shown = _git(repo, "show", f"{hit[1]}:suites/{hit[2]}.toml")
+            if shown.returncode:
+                return None
+            ref = tomllib.loads(shown.stdout).get("reference")
+    except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError):
+        return None
+    return ref if isinstance(ref, str) else None
+
+
+def verdict_errors(doc, m, run_name, reference=None):
+    """`reference`: the pre-registered reference arm, when the run names one."""
     schema = load_json(VERDICT_SCHEMA_PATH)
     errs = schema_errors(doc, schema, schema, "verdict")
     if errs:
         return errs
     if doc["run"] != run_name:
         errs.append(f"verdict: run {doc['run']} is not {run_name}")
+    if reference is not None and doc["reference"] != reference:
+        errs.append(f"verdict: reference {doc['reference']} is not the pre-registered {reference}")
     want = [(s["name"], a) for s in m["scenarios"] for a in s["arms"] if a != doc["reference"]]
     got = [(c["scenario"], c["arm"]) for c in doc["comparisons"]]
     if got != want:
@@ -638,7 +663,8 @@ def verdicts_check_all(runs_root, verdicts_root):
         if schema_errors(m, mschema, mschema):
             ok = report(path, ["not checked: the run's manifest is invalid (see the run)"]) and ok
             continue
-        ok = report(path, verdict_errors(doc, m, r)) and ok
+        ref = preregistered_reference(os.path.join(runs_root, r), m)
+        ok = report(path, verdict_errors(doc, m, r, ref)) and ok
     return ok
 
 
@@ -1531,6 +1557,25 @@ def _verdict_self_test(expect, example):
     }
     expect("verdict validates", verdict_errors(doc, example, name), None)
     expect("verdict of another run", verdict_errors(doc, example, "2026-01-01-x"), "is not")
+    expect("verdict at the registered reference", verdict_errors(doc, example, name, "aodv"), None)
+    flipped = {
+        **doc,
+        "reference": "ara",
+        "comparisons": [{**doc["comparisons"][0], "arm": "aodv"}],
+    }
+    expect(
+        "verdict with a reversed reference",
+        verdict_errors(flipped, example, name, "aodv"),
+        "is not the pre-registered aodv",
+    )
+    with tempfile.TemporaryDirectory() as run:
+        with open(os.path.join(run, "plan.toml"), "w", encoding="utf-8") as f:
+            f.write("reference = 'aodv'\n")
+        planned = {**example, "preregistration": {"path": "plan.toml"}}
+        got = preregistered_reference(run, planned)
+        expect("reference from the plan", [] if got == "aodv" else [f"got {got}"], None)
+        got = preregistered_reference(run, example)
+        expect("no reference from an issue", [] if got is None else [f"got {got}"], None)
     bad = {**doc, "comparisons": doc["comparisons"][:0]}
     expect("verdict missing a comparison", verdict_errors(bad, example, name), "not the run's")
     alone = json.loads(json.dumps(example))
