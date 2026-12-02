@@ -713,8 +713,8 @@ def verdicts_check_all(runs_root, verdicts_root):
             errs = schema_errors(idx, ischema, ischema, "index")
             if not errs and sorted(r["run"] for r in idx["runs"]) != sorted(runs):
                 errs.append("index: does not list exactly the runs under runs/")
-            with open(ipath, encoding="utf-8") as f:
-                if not errs and f.read() != index_text(runs_root):
+            with open(ipath, "rb") as f:  # bytes: a CRLF copy is not the generated file
+                if not errs and f.read() != index_text(runs_root).encode("utf-8"):
                     errs.append("index: not the generated one (tools/verdicts.py write)")
         ok = report(ipath, errs) and ok
     elif runs:
@@ -1709,6 +1709,16 @@ def _verdict_self_test(expect, example):
         with contextlib.redirect_stdout(io.StringIO()):
             ok = verdicts_check_all(runs, verdicts)  # no UnboundLocalError
         expect("a null index fails", [] if not ok else ["passed"], None)
+        with open(os.path.join(verdicts, "index.json"), "w", encoding="utf-8", newline="\r\n") as f:
+            f.write(index_text(runs))
+        with contextlib.redirect_stdout(io.StringIO()):
+            ok = verdicts_check_all(runs, verdicts)
+        expect("a CRLF copy of the index fails", [] if not ok else ["passed"], None)
+        with open(os.path.join(verdicts, "index.json"), "w", encoding="utf-8", newline="\n") as f:
+            f.write(index_text(runs))
+        with contextlib.redirect_stdout(io.StringIO()):
+            ok = verdicts_check_all(runs, verdicts)
+        expect("the LF index passes", [] if ok else ["failed"], None)
         empty = {"schema_version": 1, "runs": []}
         expect(
             "no runs/ gives the empty index",
