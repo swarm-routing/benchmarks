@@ -99,6 +99,7 @@ SCHEMA_PATH = os.path.join(REPO, "schemas", "manifest.schema.json")
 MARKERS_DIR = os.path.join(REPO, "schemas", "markers")
 EXAMPLE_PATH = os.path.join(REPO, "schemas", "examples", "manifest.example.json")
 VERDICT_SCHEMA_PATH = os.path.join(REPO, "schemas", "verdict.schema.json")
+INDEX_SCHEMA_PATH = os.path.join(REPO, "schemas", "runs-index.schema.json")
 VERDICTS_DIR = os.path.join(REPO, "verdicts")
 # verdicts/<yyyy-mm-dd>-<campaign>.json is a run's verdict; any other name there
 # is an aggregate its own generator writes and checks (the index, the overview).
@@ -634,6 +635,61 @@ def verdict_errors(doc, m, run_name, reference=None):
     return errs
 
 
+def build_index(runs_root):
+    """The runs index: every run with its manifest's pins, from the tree alone."""
+    runs = []
+    mschema = load_json(SCHEMA_PATH)
+    for entry in sorted(os.listdir(runs_root) if os.path.isdir(runs_root) else []):
+        mpath = os.path.join(runs_root, entry, MANIFEST)
+        if not os.path.isfile(mpath):
+            continue
+        try:
+            m = load_json(mpath)
+        except (OSError, ValueError):
+            continue  # the run check reports it
+        if schema_errors(m, mschema, mschema):
+            continue  # an invalid manifest: the run check reports it
+        pre = m["preregistration"]
+        hit = SUITE_URL.match(pre.get("url", ""))
+        runs.append(
+            {
+                "run": entry,
+                "date": m["date"],
+                "campaign": m["campaign"],
+                "base_image": {k: m["base_image"][k] for k in ("ref", "digest")},
+                "campaign_image": {k: m["campaign_image"][k] for k in ("ref", "digest")},
+                "modules": [{k: x[k] for k in ("name", "repo", "commit")} for x in m["modules"]],
+                "harness": m["harness"],
+                "scenarios": [
+                    {
+                        "name": s["name"],
+                        "family": s["name"],
+                        "arms": s["arms"],
+                        "parameters": s["parameters"],
+                    }
+                    for s in m["scenarios"]
+                ],
+                "seeds": m["seeds"],
+                "commands": m["commands"],
+                "preregistration": pre.get("url") or f"runs/{entry}/{pre['path']}",
+                "suite": {"name": hit[2], "commit": hit[1]} if hit else None,
+                "supersedes": m.get("supersedes", {}).get("run"),
+                "superseded_by": [],
+                "verdict": f"verdicts/{entry}.json",
+            }
+        )
+    by_name = {r["run"]: r for r in runs}
+    for r in runs:
+        if r["supersedes"] in by_name:
+            by_name[r["supersedes"]]["superseded_by"].append(r["run"])
+    return {"schema_version": 1, "runs": runs}
+
+
+def index_text(runs_root):
+    """verdicts/index.json as tools/verdicts.py writes it."""
+    return json.dumps(build_index(runs_root), indent=2) + "\n"
+
+
 def verdicts_check_all(runs_root, verdicts_root):
     runs = (
         {e for e in os.listdir(runs_root) if os.path.isdir(os.path.join(runs_root, e))}
@@ -646,6 +702,21 @@ def verdicts_check_all(runs_root, verdicts_root):
         else set()
     )
     ok = True
+    ipath = os.path.join(verdicts_root, "index.json")
+    if os.path.isfile(ipath):
+        try:
+            idx, parsed = load_json(ipath), True
+        except (OSError, ValueError) as e:
+            parsed, errs = False, [f"not JSON ({e})"]
+        if parsed:  # a parsed null is a schema error, not a skip
+            ischema = load_json(INDEX_SCHEMA_PATH)
+            errs = schema_errors(idx, ischema, ischema, "index")
+            with open(ipath, "rb") as f:  # bytes: a CRLF copy is not the generated file
+                if not errs and f.read() != index_text(runs_root).encode("utf-8"):
+                    errs.append("index: not the generated one (tools/verdicts.py write)")
+        ok = report(ipath, errs) and ok
+    elif runs:
+        ok = report(ipath, ["missing: the runs index (#89)"]) and ok
     for f in sorted(files - {f"{r}.json" for r in runs}):
         ok = report(os.path.join(verdicts_root, f), [f"{f}: no run of that name"]) and ok
     for r in sorted(runs):
@@ -1597,9 +1668,22 @@ def _verdict_self_test(expect, example):
         expect("a run without its verdict fails", [] if not ok else ["passed"], None)
         with open(os.path.join(verdicts, f"{name}.json"), "w", encoding="utf-8") as f:
             json.dump(doc, f)
+        with open(os.path.join(verdicts, "index.json"), "w", encoding="utf-8") as f:
+            f.write(index_text(runs))
+        ischema = load_json(INDEX_SCHEMA_PATH)
+        expect("index schema uses only enforced keywords", unsupported_keywords(ischema), None)
+        idx = load_json(os.path.join(verdicts, "index.json"))
+        expect("index validates", schema_errors(idx, ischema, ischema, "index"), None)
         with contextlib.redirect_stdout(io.StringIO()):
             ok = verdicts_check_all(runs, verdicts)
-        expect("a run with its verdict passes", [] if ok else ["failed"], None)
+        expect("a run with its verdict and the index passes", [] if ok else ["failed"], None)
+        with open(os.path.join(verdicts, "index.json"), "w", encoding="utf-8") as f:
+            f.write(index_text(runs).replace('"family"', '"family" ', 1))
+        with contextlib.redirect_stdout(io.StringIO()):
+            ok = verdicts_check_all(runs, verdicts)
+        expect("a hand-edited index fails", [] if not ok else ["passed"], None)
+        with open(os.path.join(verdicts, "index.json"), "w", encoding="utf-8") as f:
+            f.write(index_text(runs))
         with open(os.path.join(verdicts, "2026-01-01-gone.json"), "w", encoding="utf-8") as f:
             json.dump(doc, f)
         with contextlib.redirect_stdout(io.StringIO()):
@@ -1617,7 +1701,40 @@ def _verdict_self_test(expect, example):
             f.write("{}\n")
         with contextlib.redirect_stdout(io.StringIO()):
             ok = verdicts_check_all(runs, verdicts)
-        expect("an aggregate is no run verdict", [] if ok else ["failed"], None)
+        expect("a malformed index fails", [] if not ok else ["passed"], None)
+        with open(os.path.join(verdicts, "index.json"), "w", encoding="utf-8") as f:
+            f.write("null\n")
+        with contextlib.redirect_stdout(io.StringIO()):
+            ok = verdicts_check_all(runs, verdicts)  # no UnboundLocalError
+        expect("a null index fails", [] if not ok else ["passed"], None)
+        with open(os.path.join(verdicts, "index.json"), "w", encoding="utf-8", newline="\r\n") as f:
+            f.write(index_text(runs))
+        with contextlib.redirect_stdout(io.StringIO()):
+            ok = verdicts_check_all(runs, verdicts)
+        expect("a CRLF copy of the index fails", [] if not ok else ["passed"], None)
+        with open(os.path.join(verdicts, "index.json"), "w", encoding="utf-8", newline="\n") as f:
+            f.write(index_text(runs))
+        with contextlib.redirect_stdout(io.StringIO()):
+            ok = verdicts_check_all(runs, verdicts)
+        expect("the LF index passes", [] if ok else ["failed"], None)
+        empty = {"schema_version": 1, "runs": []}
+        expect(
+            "no runs/ gives the empty index",
+            []
+            if index_text(os.path.join(root, "absent")) == json.dumps(empty, indent=2) + "\n"
+            else ["x"],
+            None,
+        )
+        idx = {"schema_version": 1, "runs": []}
+        with open(os.path.join(verdicts, "index.json"), "w", encoding="utf-8") as f:
+            json.dump(idx, f)
+        with contextlib.redirect_stdout(io.StringIO()):
+            ok = verdicts_check_all(runs, verdicts)
+        expect("an index without the run fails", [] if not ok else ["passed"], None)
+        os.remove(os.path.join(verdicts, "index.json"))
+        with contextlib.redirect_stdout(io.StringIO()):
+            ok = verdicts_check_all(runs, verdicts)
+        expect("a missing index fails", [] if not ok else ["passed"], None)
 
 
 def _suite_text(m, families):
