@@ -205,8 +205,9 @@ a new `schema_version` and a major release.
 - **The numbers:** `verdicts/<run>.json`
   ([`schemas/verdict.schema.json`](schemas/verdict.schema.json),
   `schema_version` 1), described under Verdicts above.
-  - It gives per scenario and non-reference arm: `n`, and per metric `delta`,
-    `ci95_lo`, `ci95_hi`, `p` (or `null`), and the `verdict` word.
+  - It gives one comparison per scenario and non-reference arm, with `n` and
+    the `verdict` word at the comparison level, and under `metrics`, per
+    metric, `delta`, `ci95_lo`, `ci95_hi` and `p` (or `null`).
   - An arm the pinned suite admits with a `label` carries it. Show the label
     next to its numbers.
 - **Family:** a scenario's family is its name. The suites key their families

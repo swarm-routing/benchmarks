@@ -639,13 +639,13 @@ def build_index(runs_root):
     """The runs index: every run with its manifest's pins, from the tree alone."""
     runs = []
     mschema = load_json(SCHEMA_PATH)
-    for entry in sorted(os.listdir(runs_root)):
+    for entry in sorted(os.listdir(runs_root) if os.path.isdir(runs_root) else []):
         mpath = os.path.join(runs_root, entry, MANIFEST)
         if not os.path.isfile(mpath):
             continue
         try:
             m = load_json(mpath)
-        except ValueError:
+        except (OSError, ValueError):
             continue  # the run check reports it
         if schema_errors(m, mschema, mschema):
             continue  # an invalid manifest: the run check reports it
@@ -705,10 +705,10 @@ def verdicts_check_all(runs_root, verdicts_root):
     ipath = os.path.join(verdicts_root, "index.json")
     if os.path.isfile(ipath):
         try:
-            idx = load_json(ipath)
+            idx, parsed = load_json(ipath), True
         except (OSError, ValueError) as e:
-            idx, errs = None, [f"not JSON ({e})"]
-        if idx is not None:
+            parsed, errs = False, [f"not JSON ({e})"]
+        if parsed:  # a parsed null is a schema error, not a skip
             ischema = load_json(INDEX_SCHEMA_PATH)
             errs = schema_errors(idx, ischema, ischema, "index")
             if not errs and sorted(r["run"] for r in idx["runs"]) != sorted(runs):
@@ -1704,6 +1704,19 @@ def _verdict_self_test(expect, example):
         with contextlib.redirect_stdout(io.StringIO()):
             ok = verdicts_check_all(runs, verdicts)
         expect("a malformed index fails", [] if not ok else ["passed"], None)
+        with open(os.path.join(verdicts, "index.json"), "w", encoding="utf-8") as f:
+            f.write("null\n")
+        with contextlib.redirect_stdout(io.StringIO()):
+            ok = verdicts_check_all(runs, verdicts)  # no UnboundLocalError
+        expect("a null index fails", [] if not ok else ["passed"], None)
+        empty = {"schema_version": 1, "runs": []}
+        expect(
+            "no runs/ gives the empty index",
+            []
+            if index_text(os.path.join(root, "absent")) == json.dumps(empty, indent=2) + "\n"
+            else ["x"],
+            None,
+        )
         idx = {"schema_version": 1, "runs": []}
         with open(os.path.join(verdicts, "index.json"), "w", encoding="utf-8") as f:
             json.dump(idx, f)

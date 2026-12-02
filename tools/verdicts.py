@@ -174,7 +174,7 @@ def write_all(runs_root, out, reader, repo=REPO):
     """verdicts/<run>.json for every run directory of runs_root; the paths written."""
     os.makedirs(out, exist_ok=True)
     written = []
-    for entry in sorted(os.listdir(runs_root)):
+    for entry in sorted(os.listdir(runs_root) if os.path.isdir(runs_root) else []):
         run_dir = os.path.join(runs_root, entry)
         if not os.path.isdir(run_dir):
             continue
