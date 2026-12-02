@@ -33,6 +33,7 @@ runs/<yyyy-mm-dd>-<campaign>/   one run, immutable once merged
 verdicts/                       (planned) paired comparison tables, recomputed from runs/ by a script
 legacy/<source>/<cell>/         a pre-org cell (ADR-0003): the file a release tag published + manifest.json; never read by verdicts
 legacy/<source>/INDEX.md        the cells of that source, generated from the manifests
+suites/<name>.toml              a suite (ADR-0002): its families, seeds, reference arm, base image and admitted protocols
 schemas/                        the manifest schemas (runs, legacy cells) and the marker-line contract versions
 tools/validate_run.py           the validator CI runs on every PR (runs, legacy cells, immutability)
 tools/import_anthocnet.py       imports AntHocNet's committed cells from a release tag into legacy/anthocnet/
@@ -94,6 +95,39 @@ is a complete example (its digests and commits are made up).
    until it prints `OK`.
 5. **PR.** One run per PR. CI validates every run and refuses any change to a
    merged one.
+
+## Suites
+
+A suite is a plan file, `suites/<name>.toml` (ADR-0002 item 3, #23). The
+**global** suite, [`suites/global.toml`](suites/global.toml), measures every
+admitted protocol on every family against the same reference arm. It starts
+with the first recorded run's setup: the families `grid-rwp` and
+`static-mesh`, seeds 1–20, AODV as the reference on ns3-dev 3.48-optimized by
+digest (ns-3.49's AODV livelocks, AntHocNet#843), and AntHocNet and ARA
+admitted. More families are added one per PR.
+
+A protocol is admitted once it clears the three gates (golden rule 6). An
+anchor that ends in a written infeasibility verdict counts as cleared
+(maintainer decision on #23, 2026-12-02); the suite gives such a protocol a
+`label`, "anchor: written infeasibility verdict", shown next to its numbers
+wherever they are reported, so no reader takes them for a reproduction of the
+paper's trend, and the verdict as its `evidence`.
+
+A run is recorded against a suite by pinning it: its manifest's
+`preregistration` is the URL of the suite file at a commit of `main`,
+
+```json
+"preregistration": {
+  "url": "https://github.com/swarm-routing/benchmarks/blob/<commit>/suites/global.toml"
+}
+```
+
+and the validator reads that version (`git show`, so a clone needs the
+commit) and checks the run against it: the base image ref and digest, the
+seeds, one scenario per family with the family's parameters and no other, the
+reference arm in every scenario and every other arm admitted. A family added
+later never fails a merged run. `validate_run.py all` also checks the shape of
+every suite file.
 
 ## Corrections
 
