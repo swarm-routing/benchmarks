@@ -711,8 +711,6 @@ def verdicts_check_all(runs_root, verdicts_root):
         if parsed:  # a parsed null is a schema error, not a skip
             ischema = load_json(INDEX_SCHEMA_PATH)
             errs = schema_errors(idx, ischema, ischema, "index")
-            if not errs and sorted(r["run"] for r in idx["runs"]) != sorted(runs):
-                errs.append("index: does not list exactly the runs under runs/")
             with open(ipath, "rb") as f:  # bytes: a CRLF copy is not the generated file
                 if not errs and f.read() != index_text(runs_root).encode("utf-8"):
                     errs.append("index: not the generated one (tools/verdicts.py write)")
