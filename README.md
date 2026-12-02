@@ -129,8 +129,11 @@ and the validator reads that version (`git show`, so a clone needs the
 commit) and checks the run against it: the base image ref and digest, the
 seeds, one scenario per family with the family's parameters and no other, the
 reference arm in every scenario and every other arm admitted. A family added
-later never fails a merged run. `validate_run.py all` also checks the shape of
-every suite file.
+later never fails a merged run, nor does a field the release runs added later
+(an admitted protocol's `repo`, which a version pinned before #195 lacks).
+`validate_run.py all` also checks the shape of every suite file under
+`suites/`, which plans the release runs: there every admitted protocol needs
+its `repo`, and a `subdir` is a module directory (`[A-Za-z0-9._/-]+`).
 
 ## Verdicts
 
@@ -280,7 +283,7 @@ per protocol from `suites/global.toml`:
 Each protocol's dependencies come from the `dependencies: |` block of its
 `benchmark-cell.yml` at the released commit. The plan's header records the
 trigger, and the run's manifest carries it in `notes`. Runs queue one at a
-time. Dispatching the plans and opening the run PR are not wired yet (#24):
+time, none cancelled: `queue: max` keeps up to 100 pending. Dispatching the plans and opening the run PR are not wired yet (#24):
 until they are, the workflow uploads the plans and they are dispatched as
 README "Adding a run" says.
 

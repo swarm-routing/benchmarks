@@ -1,0 +1,8 @@
+# actionlint configuration. `queue` (GitHub's concurrency `queue: max`, up to
+# 100 pending runs) is a valid concurrency key that actionlint does not know
+# yet (1.7.12): release-run.yml sets it so a release never cancels another's
+# pending run. Drop this once a pinned actionlint accepts the key.
+paths:
+  .github/workflows/**/*.yml:
+    ignore:
+      - 'unexpected key "queue" for "concurrency" section'

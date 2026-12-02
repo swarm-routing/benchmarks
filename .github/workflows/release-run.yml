@@ -38,10 +38,14 @@ permissions:
   contents: read
 
 # One release run at a time, none cancelled: a full rerun queues behind the
-# last instead of taking the org's runners from PR CI.
+# last instead of taking the org's runners from PR CI. `queue: max` keeps up to
+# 100 pending runs (the default keeps one and cancels it for the next); a
+# release burst past 100 pending would cancel the newest, far beyond the org's
+# release rate.
 concurrency:
   group: release-run
   cancel-in-progress: false
+  queue: max
 
 jobs:
   plan:
