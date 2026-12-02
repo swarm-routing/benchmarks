@@ -1,0 +1,111 @@
+# Copyright (c) 2026 Daniel Joppi (https://github.com/swarm-routing)
+# SPDX-License-Identifier: GPL-2.0-only
+name: Release run
+
+# A release starts a recorded run of the global suite (#24, ADR-0002 item 2):
+#   - protocol-release {repository, tag, commit}: that protocol's cells;
+#   - ns3-release {ref, digest}: every admitted protocol at its latest release,
+#     once suites/global.toml's base_image names that image (bumped by its own
+#     PR first);
+#   - tool-release {repository, tag, commit}: every admitted protocol at its
+#     latest release, with the harness (routing-bench) at the tool's commit.
+# The payload comes as repository_dispatch's client_payload, or by hand
+# (workflow_dispatch). tools/release_run.py validates it and writes one
+# ns3-campaign plan per protocol from the suite, with each protocol's
+# dependencies read from its cell workflow at the released commit; the plans
+# are this run's artifact.
+#
+# Slice 1 of #24: dispatching the plans is not wired yet. It needs sim-tools'
+# campaign-image.yml to take a plan it is handed (it reads only its own
+# committed campaigns/ today) and an org App token to dispatch there and open
+# the run PR here; until then the last step says so and the plans are
+# dispatched as a hand step.
+on:
+  repository_dispatch:
+    types: [protocol-release, ns3-release, tool-release]
+  workflow_dispatch:
+    inputs:
+      type:
+        description: 'The trigger'
+        required: true
+        type: choice
+        options: [protocol-release, ns3-release, tool-release]
+      payload:
+        description: 'Its payload, one JSON object (see tools/release_run.py)'
+        required: true
+
+permissions:
+  contents: read
+
+# One release run at a time, none cancelled: a full rerun queues behind the
+# last instead of taking the org's runners from PR CI.
+concurrency:
+  group: release-run
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Harden the runner (audit egress)
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        timeout-minutes: 2  # its download and start take seconds (swarm-routing/.github#164)
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+      - name: Validate the trigger's payload
+        env:
+          TYPE: ${{ github.event.action || inputs.type }}
+          PAYLOAD: ${{ github.event_name == 'repository_dispatch' && toJSON(github.event.client_payload) || inputs.payload }}
+        run: |
+          python3 -I tools/release_run.py payload "$TYPE" "$PAYLOAD" > payload.json
+          echo "TYPE=$TYPE" >> "$GITHUB_ENV"
+      - name: Each protocol's release and cell workflow
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p cell-workflows
+          : > releases.txt
+          if [ "$TYPE" = protocol-release ]; then
+            repo=$(jq -r .repository payload.json)
+            commit=$(jq -r .commit payload.json)
+            arm=$(python3 -I tools/release_run.py admitted | awk -F'\t' -v r="$repo" 'tolower($2) == tolower(r) {print $1}')
+            [ -n "$arm" ] || { echo "::error::$repo is no protocol the suite admits"; exit 1; }
+            gh api -H 'Accept: application/vnd.github.raw' \
+              "repos/$repo/contents/.github/workflows/benchmark-cell.yml?ref=$commit" > "cell-workflows/$arm.yml"
+          else
+            python3 -I tools/release_run.py admitted | while IFS=$'\t' read -r arm repo; do
+              tag=$(gh api "repos/$repo/releases/latest" --jq .tag_name)
+              commit=$(gh api "repos/$repo/commits/$tag" --jq .sha)
+              echo "$arm=$tag@$commit" >> releases.txt
+              gh api -H 'Accept: application/vnd.github.raw' \
+                "repos/$repo/contents/.github/workflows/benchmark-cell.yml?ref=$commit" > "cell-workflows/$arm.yml"
+            done
+          fi
+      - name: The campaign plans, from suites/global.toml
+        run: |
+          args=()
+          for f in cell-workflows/*.yml; do args+=(--cell-workflow "$(basename "$f" .yml)=$f"); done
+          while read -r r; do [ -n "$r" ] && args+=(--release "$r"); done < releases.txt
+          python3 -I tools/release_run.py plan --type "$TYPE" --payload "$(cat payload.json)" --out plans "${args[@]}"
+          { echo "### Plans for $TYPE"; echo; for f in plans/*.toml; do echo "- \`$(basename "$f")\`"; done; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-run-plans
+          path: |
+            plans/
+            payload.json
+          retention-days: 7
+      - name: Dispatch (not wired yet, #24)
+        run: |
+          {
+            echo
+            echo "Dispatch is not wired yet (#24): it needs sim-tools' campaign-image.yml to take a"
+            echo "handed plan and an org App token. Dispatch these plans by hand (README \"Adding a run\")."
+          } >> "$GITHUB_STEP_SUMMARY"
