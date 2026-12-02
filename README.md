@@ -149,7 +149,15 @@ the reader it pins: `swarm-routing/sim-tools` v1.2.0,
   (`PAIRED-IMPROVED`, `PAIRED-WORSE`, `PAIRED-MIXED`, `PAIRED-NOISE`).
 - **Labels:** a comparison whose arm the pinned suite admits with a `label`
   carries it, so the label travels with the numbers.
-- **Values:** nothing is rounded or typed by hand (golden rule 12).
+- **Values:** every number is the reader's result rounded once to 12
+  significant digits when written (`DIGITS` in `tools/verdicts.py`), so a
+  verdict regenerates byte for byte on any platform: the reader's last bit
+  follows the platform's libm (RCAPA NST-001, swarm-routing/sim-tools#444).
+  Nothing is typed by hand (golden rule 12).
+- **Reference:** a run must name its reference arm, through a TOML plan file
+  with `reference` or a pinned suite. `validate_run.py` refuses a run whose
+  pre-registration is any other URL (an issue, say), since its verdict could
+  not be written.
 - **Legacy:** `legacy/` is never read (ADR-0003).
 
 ```bash
@@ -166,8 +174,12 @@ CI enforces three things:
 - `immutable` refuses any change to a merged verdict, as to a merged run
   (golden rule 10).
 
-So a run PR carries `runs/<dir>/` and `verdicts/<dir>.json`, and a new reader
-release means a new run, never a rewritten verdict.
+So a run PR carries `runs/<dir>/` and `verdicts/<dir>.json`.
+
+The reader is pinned once for every run. Bumping it is not supported yet:
+`check` would regenerate merged verdicts with the new reader, and `immutable`
+refuses that rewrite. Supporting a bump needs each verdict to be checked with
+the reader it names (#198), and until then the pin stays at sim-tools v1.2.0.
 
 ## Release runs
 

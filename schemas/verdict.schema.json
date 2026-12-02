@@ -31,9 +31,8 @@
       "pattern": "^[A-Za-z][A-Za-z0-9_-]*$"
     },
     "comparisons": {
-      "description": "One per scenario and non-reference arm, in manifest order.",
+      "description": "One per scenario and non-reference arm, in manifest order (empty when every scenario runs the reference alone).",
       "type": "array",
-      "minItems": 1,
       "items": {"$ref": "#/$defs/comparison"}
     }
   },

@@ -81,6 +81,16 @@ def load_reader(pydir):
         raise Refused(
             f"{pydir} is not a checkout of {READER['repo']} {READER['tag']} ({READER['commit']})"
         )
+    dirty = subprocess.run(
+        ["git", "-C", pydir, "status", "--porcelain", "--untracked-files=all", "--", "."],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if dirty.returncode or dirty.stdout.strip():
+        raise Refused(
+            f"{pydir} has local changes: the reader must be the pinned commit, unmodified"
+        )
     sys.path.insert(0, os.path.abspath(pydir))
     from ns3_tool import bench_parse  # noqa: PLC0415  (the pinned reader, found at run time)
 
@@ -361,6 +371,25 @@ def self_test():
         failures.append("unpinned reader: not refused")
     except Refused as e:
         expect("unpinned reader", READER["commit"] in str(e), True)
+    with tempfile.TemporaryDirectory() as pydir:
+        git = ["git", "-C", pydir, "-c", "user.name=t", "-c", "user.email=t@example.invalid"]
+        subprocess.run([*git, "init", "-q"], check=True)
+        with open(os.path.join(pydir, "x.py"), "w", encoding="utf-8") as f:
+            f.write("x = 1\n")
+        subprocess.run([*git, "add", "x.py"], check=True)
+        subprocess.run([*git, "commit", "-qm", "reader"], check=True)
+        head = subprocess.run([*git, "rev-parse", "HEAD"], capture_output=True, text=True)
+        with open(os.path.join(pydir, "x.py"), "w", encoding="utf-8") as f:
+            f.write("x = 2\n")  # a local edit at the pinned commit
+        pinned = READER["commit"]
+        READER["commit"] = head.stdout.strip()
+        try:
+            load_reader(pydir)
+            failures.append("modified reader: not refused")
+        except Refused as e:
+            expect("modified reader", "has local changes" in str(e), True)
+        finally:
+            READER["commit"] = pinned
 
     for f in failures:
         print(f"FAIL {f}")

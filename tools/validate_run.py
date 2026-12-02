@@ -495,6 +495,7 @@ def run_errors(run_dir, repo=REPO):
     if sup and not os.path.isfile(os.path.join(os.path.dirname(run_dir), sup["run"], MANIFEST)):
         errs.append(f"supersedes: run {sup['run']} does not exist")
     errs += run_suite_errors(m, repo)
+    errs += reference_errors(run_dir, m, on_disk)
     contract = known_marker_versions().get(m["markers"]["schema_version"])
     if contract is None:
         return errs
@@ -527,6 +528,34 @@ def run_errors(run_dir, repo=REPO):
                     f"{scen['name']} {arm}: seeds not in the manifest {_ranges(got - seeds)}"
                 )
     return errs
+
+
+def reference_errors(run_dir, m, on_disk):
+    """The run's reference arm must come from its pre-registration (#89): a TOML
+    plan file with `reference`, or a pinned suite (whose check covers it). An
+    issue URL names none, so tools/verdicts.py could not write the verdict."""
+    pre = m["preregistration"]
+    if "url" in pre:
+        if SUITE_URL.match(pre["url"]):
+            return []
+        return [
+            "preregistration: a URL other than a pinned suite names no reference arm; "
+            "use a TOML plan file with `reference` or a pinned suite (#89)"
+        ]
+    if pre["path"] not in on_disk:
+        return []  # reported as missing above
+    try:
+        with open(os.path.join(run_dir, pre["path"]), "rb") as f:
+            ref = tomllib.load(f).get("reference")
+    except (tomllib.TOMLDecodeError, UnicodeDecodeError):
+        return [f"preregistration: {pre['path']} is not a TOML plan with `reference` (#89)"]
+    if not isinstance(ref, str):
+        return [f"preregistration: {pre['path']} names no `reference` arm (#89)"]
+    return [
+        f"preregistration: reference {ref} is not an arm of {s['name']}"
+        for s in m["scenarios"]
+        if ref not in s["arms"]
+    ]
 
 
 def _ranges(nums):
@@ -604,6 +633,10 @@ def verdicts_check_all(runs_root, verdicts_root):
             m = load_json(os.path.join(runs_root, r, MANIFEST))
         except (OSError, ValueError) as e:
             ok = report(path, [f"not readable ({e})"]) and ok
+            continue
+        mschema = load_json(SCHEMA_PATH)
+        if schema_errors(m, mschema, mschema):
+            ok = report(path, ["not checked: the run's manifest is invalid (see the run)"]) and ok
             continue
         ok = report(path, verdict_errors(doc, m, r)) and ok
     return ok
@@ -1242,6 +1275,8 @@ def _make_run(root, m, cell_text, extra_files=None):
     os.makedirs(os.path.join(run, "cells"), exist_ok=True)
     files = {"cells/paper-50n.txt": cell_text, **(extra_files or {})}
     for rel, text in files.items():
+        if text is None:  # a file the case leaves out
+            continue
         with open(os.path.join(run, rel), "w", encoding="utf-8") as f:
             f.write(text)
     for entry in m["files"]:
@@ -1497,7 +1532,10 @@ def _verdict_self_test(expect, example):
     expect("verdict validates", verdict_errors(doc, example, name), None)
     expect("verdict of another run", verdict_errors(doc, example, "2026-01-01-x"), "is not")
     bad = {**doc, "comparisons": doc["comparisons"][:0]}
-    expect("verdict without comparisons", verdict_errors(bad, example, name), "at least 1")
+    expect("verdict missing a comparison", verdict_errors(bad, example, name), "not the run's")
+    alone = json.loads(json.dumps(example))
+    alone["scenarios"] = [{**alone["scenarios"][0], "arms": ["aodv"]}]
+    expect("a reference-only run has no comparisons", verdict_errors(bad, alone, name), None)
     c0 = doc["comparisons"][0]
     bad = {**doc, "comparisons": [{**c0, "metrics": {"pdr": {**metric, "p": "x"}}}]}
     expect("verdict metric checked", verdict_errors(bad, example, name), "matches none")
@@ -1522,6 +1560,13 @@ def _verdict_self_test(expect, example):
         with contextlib.redirect_stdout(io.StringIO()):
             ok = verdicts_check_all(runs, verdicts)
         expect("an orphan verdict fails", [] if not ok else ["passed"], None)
+        with open(os.path.join(runs, name, MANIFEST), "w", encoding="utf-8") as f:
+            f.write("{}\n")
+        with contextlib.redirect_stdout(io.StringIO()):
+            ok = verdicts_check_all(runs, verdicts)  # no KeyError
+        expect("an invalid manifest is reported, not raised", [] if not ok else ["passed"], None)
+        with open(os.path.join(runs, name, MANIFEST), "w", encoding="utf-8") as f:
+            json.dump(example, f)
         os.remove(os.path.join(verdicts, "2026-01-01-gone.json"))
         with open(os.path.join(verdicts, "index.json"), "w", encoding="utf-8") as f:
             f.write("{}\n")
@@ -1683,6 +1728,9 @@ def self_test():
     def case(name, needle, mutate=None, cell=None, extra_files=None, before=None):
         with tempfile.TemporaryDirectory() as root:
             m = fresh()
+            m["preregistration"] = {"path": "plan.toml"}
+            m["files"].append({"path": "plan.toml", "kind": "preregistration", "sha256": "0" * 64})
+            extra_files = {"plan.toml": "reference = 'aodv'\n", **(extra_files or {})}
             if mutate:
                 mutate(m)
             if before:
@@ -1692,6 +1740,19 @@ def self_test():
             expect(name, run_errors(run), needle)
 
     case("valid run", None)
+    case(
+        "an issue URL names no reference",
+        "names no reference arm",
+        lambda m: (
+            m.update(preregistration={"url": "https://github.com/x/y/issues/1"}),
+            m["files"].pop(),
+        ),
+        extra_files={"plan.toml": None},
+    )
+    case("a plan without reference", "names no `reference`", extra_files={"plan.toml": "x = 1\n"})
+    case(
+        "a reference not an arm", "is not an arm", extra_files={"plan.toml": "reference = 'olsr'\n"}
+    )
 
     def drop(key):
         return lambda m: m.pop(key)
