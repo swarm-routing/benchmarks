@@ -9,7 +9,8 @@ the files it lists (cells of raw marker lines, the pre-registration, others).
   validate_run.py check RUN_DIR [...]     one or more runs, fully
   validate_run.py all [RUNS_ROOT]         every entry of runs/ (default: this
                                           repo's runs/); a directory without a
-                                          manifest fails (golden rule 11)
+                                          manifest fails (golden rule 11); then
+                                          every suite under suites/ (--suites DIR)
   validate_run.py manifest FILE           a manifest alone: schema and the checks
                                           that need no data (e.g. the example)
   validate_run.py legacy all [ROOT]       every legacy cell under legacy/ (default:
@@ -51,7 +52,18 @@ What a full check enforces:
     those parameters unchecked;
   - every ##PROV## line names the base digest, the campaign-image digest and
     every module commit, and no other digest or commit;
-  - a supersedes entry names an existing run.
+  - a supersedes entry names an existing run;
+  - when the preregistration is the URL of suites/<name>.toml at a commit of
+    swarm-routing/benchmarks, the run against that version of the suite (read
+    with git show): the suite's base image ref and digest, its seeds, one
+    scenario per family with the family's parameters and no other, the
+    reference arm in each and every other arm admitted.
+
+What a suite check enforces (suites/<name>.toml, ADR-0002 item 3): exactly the
+keys schema_version (1), name (the file's), reference, first_seed, seeds (>= 20),
+base_image (an immutable -optimized-<sha7> ref and its digest), admitted (the
+protocols other than the reference; a label needs its evidence URL) and
+families (each exactly its parameters).
 
 What a legacy check enforces (legacy/<source>/<cell>/, ADR-0003): the manifest
 against schemas/legacy-manifest.schema.json; the directory holds exactly the
@@ -79,6 +91,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import tomllib
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCHEMA_PATH = os.path.join(REPO, "schemas", "manifest.schema.json")
@@ -441,8 +454,8 @@ def cell_errors(path, rel, contract, m, rows, scen):
     return errs
 
 
-def run_errors(run_dir):
-    """Every problem of one run directory."""
+def run_errors(run_dir, repo=REPO):
+    """Every problem of one run directory; `repo` is the git clone a pinned suite is read from."""
     run_dir = os.path.normpath(run_dir)
     name = os.path.basename(run_dir)
     mpath = os.path.join(run_dir, MANIFEST)
@@ -473,6 +486,7 @@ def run_errors(run_dir):
     sup = m.get("supersedes")
     if sup and not os.path.isfile(os.path.join(os.path.dirname(run_dir), sup["run"], MANIFEST)):
         errs.append(f"supersedes: run {sup['run']} does not exist")
+    errs += run_suite_errors(m, repo)
     contract = known_marker_versions().get(m["markers"]["schema_version"])
     if contract is None:
         return errs
@@ -533,6 +547,165 @@ def check_all(root):
         else:
             ok = report(path, run_errors(path)) and ok
     return ok
+
+
+# --- suites (ADR-0002 item 3, #23) --------------------------------------------
+
+# A suite is suites/<name>.toml. A run is recorded against one by pinning it:
+# its preregistration is the URL of the suite file at a commit, and the run is
+# checked against that version, so a family added later never fails a merged run.
+SUITES_DIR = os.path.join(REPO, "suites")
+SUITE_URL = re.compile(
+    r"^https://github\.com/swarm-routing/benchmarks/blob/([0-9a-f]{40})/"
+    r"suites/([a-z0-9][a-z0-9._-]*)\.toml$"
+)
+SUITE_KEYS = {
+    "schema_version",
+    "name",
+    "reference",
+    "first_seed",
+    "seeds",
+    "base_image",
+    "admitted",
+    "families",
+}
+
+
+def _int(v):
+    return isinstance(v, int) and not isinstance(v, bool)
+
+
+def suite_errors(s, name):
+    """The shape of one suite; `name` is its file's stem."""
+    errs = [f"{k}: missing" for k in sorted(SUITE_KEYS - set(s))]
+    errs += [f"{k}: not a suite key" for k in sorted(set(s) - SUITE_KEYS)]
+    if errs:
+        return errs
+    if s["schema_version"] != 1:
+        errs.append(f"schema_version: {s['schema_version']} is not 1")
+    for k in ("name", "reference"):
+        if not isinstance(s[k], str):
+            errs.append(f"{k}: not a string")
+    if errs:
+        return errs
+    if s["name"] != name:
+        errs.append(f"name: {s['name']} is not the file's name {name}")
+    if not _int(s["first_seed"]) or s["first_seed"] < 1:
+        errs.append("first_seed: not an integer >= 1")
+    if not _int(s["seeds"]) or s["seeds"] < 20:
+        errs.append("seeds: not an integer >= 20 (golden rule 6)")
+    base = s["base_image"]
+    if not isinstance(base, dict) or set(base) != {"ref", "digest"}:
+        errs.append("base_image: needs exactly ref and digest")
+    elif not all(isinstance(base[k], str) for k in ("ref", "digest")):
+        errs.append("base_image: ref and digest are strings")
+    else:
+        if "latest" in base["ref"] or not re.search(r"-optimized-[0-9a-f]{7}$", base["ref"]):
+            errs.append(
+                f"base_image: {base['ref']} is not an immutable optimized tag (rules 11, 13)"
+            )
+        if not DIGEST.fullmatch(str(base["digest"])):
+            errs.append(f"base_image: {base['digest']} is not a sha256 digest")
+    adm = s["admitted"]
+    if not isinstance(adm, dict) or not adm:
+        errs.append("admitted: no protocol")
+    else:
+        if s["reference"] in adm:
+            errs.append(f"admitted: {s['reference']} is the reference arm")
+        for arm, a in adm.items():
+            if not isinstance(a, dict) or set(a) - {"label", "evidence"}:
+                errs.append(f"admitted.{arm}: takes only label and evidence")
+            elif "label" in a and not str(a.get("evidence", "")).startswith("https://"):
+                errs.append(f"admitted.{arm}: a label needs its evidence URL")
+    fam = s["families"]
+    if not isinstance(fam, dict) or not fam:
+        errs.append("families: none")
+    else:
+        for f, v in fam.items():
+            if not isinstance(v, dict) or set(v) != {"parameters"}:
+                errs.append(f"families.{f}: needs exactly parameters")
+            elif not isinstance(v["parameters"], dict):
+                errs.append(f"families.{f}: parameters is not a table")
+    return errs
+
+
+def suites_check_all(root):
+    if not os.path.isdir(root):
+        print(f"OK   {root}: no suites yet")
+        return True
+    ok = True
+    for entry in sorted(os.listdir(root)):
+        path = os.path.join(root, entry)
+        if not entry.endswith(".toml") or not os.path.isfile(path):
+            ok = report(path, [f"{entry}: suites/ holds only <name>.toml files"]) and ok
+            continue
+        try:
+            with open(path, "rb") as f:
+                s = tomllib.load(f)
+        except tomllib.TOMLDecodeError as e:
+            ok = report(path, [f"not TOML ({e})"]) and ok
+            continue
+        ok = report(path, suite_errors(s, entry[: -len(".toml")])) and ok
+    return ok
+
+
+def _same_value(a, b):
+    """Equal, numbers by value (900 == 900.0), a bool never equal to a number."""
+    num = (int, float)
+    if (
+        isinstance(a, bool)
+        or isinstance(b, bool)
+        or not (isinstance(a, num) and isinstance(b, num))
+    ):
+        return type(a) is type(b) and a == b
+    return a == b
+
+
+def _same_params(run, suite):
+    return set(run) == set(suite) and all(_same_value(run[k], suite[k]) for k in suite)
+
+
+def run_suite_errors(m, repo=REPO):
+    """When the preregistration pins a suite, the run against that suite version."""
+    hit = SUITE_URL.match(m["preregistration"].get("url", ""))
+    if not hit:
+        return []
+    commit, name = hit.groups()
+    where = f"suite {name}@{commit[:7]}"
+    shown = _git(repo, "show", f"{commit}:suites/{name}.toml")
+    if shown.returncode:
+        return [f"{where}: not readable in this clone ({shown.stderr.strip()})"]
+    try:
+        s = tomllib.loads(shown.stdout)
+    except tomllib.TOMLDecodeError as e:
+        return [f"{where}: not TOML ({e})"]
+    errs = [f"{where}: {e}" for e in suite_errors(s, name)]
+    if errs:
+        return errs
+    for k in ("ref", "digest"):
+        if m["base_image"][k] != s["base_image"][k]:
+            errs.append(f"{where}: base_image.{k} is not the suite's {s['base_image'][k]}")
+    want = list(range(s["first_seed"], s["first_seed"] + s["seeds"]))
+    if sorted(m["seeds"]) != want:
+        errs.append(f"{where}: seeds are not the suite's {want[0]}..{want[-1]}")
+    scen = {x["name"]: x for x in m["scenarios"]}
+    for f in sorted(set(s["families"]) - set(scen)):
+        errs.append(f"{where}: family {f} has no scenario (a suite run covers every family)")
+    for f in sorted(set(scen) - set(s["families"])):
+        errs.append(f"{where}: scenario {f} is not a family of the suite")
+    for f in sorted(set(scen) & set(s["families"])):
+        if not _same_params(scen[f]["parameters"], s["families"][f]["parameters"]):
+            errs.append(f"{where}: {f} parameters are not the family's")
+        arms = scen[f]["arms"]
+        if s["reference"] not in arms:
+            errs.append(f"{where}: {f} lacks the reference arm {s['reference']}")
+        others = [a for a in arms if a != s["reference"]]
+        for a in others:
+            if a not in s["admitted"]:
+                errs.append(f"{where}: {f} arm {a} is not admitted to the suite")
+        if not others:
+            errs.append(f"{where}: {f} has no admitted protocol, only the reference")
+    return errs
 
 
 # --- the legacy (pre-org) archive (ADR-0003) ----------------------------------
@@ -1207,6 +1380,133 @@ def _legacy_self_test(expect):
     case("stray file", "expected exactly", _legacy_cell_text(post), after=stray)
 
 
+def _suite_text(m, families):
+    """A suite file for the example manifest; `families` maps a name to its parameters."""
+    out = [
+        "schema_version = 1",
+        'name = "global"',
+        'reference = "aodv"',
+        "first_seed = 1",
+        "seeds = 20",
+        "[base_image]",
+        f'ref = "{m["base_image"]["ref"]}"',
+        f'digest = "{m["base_image"]["digest"]}"',
+        "[admitted.ara]",
+        'label = "anchor: written infeasibility verdict"',
+        'evidence = "https://example.invalid/verdict"',
+    ]
+    for name, params in families.items():
+        inline = ", ".join(f"{k} = {json.dumps(v)}" for k, v in params.items())
+        out += [f"[families.{name}]", f"parameters = {{ {inline} }}"]
+    return "\n".join(out) + "\n"
+
+
+def _suite_self_test(expect, failures, example, arms, seeds):
+    """Suites: the shape of each file, and a run against the version it pins."""
+    sc = example["scenarios"][0]
+    good = tomllib.loads(_suite_text(example, {sc["name"]: sc["parameters"]}))
+    expect("suite shape", suite_errors(good, "global"), None)
+    expect("suite named after its file", suite_errors(good, "other"), "is not the file's name")
+    for key, value, needle in (
+        ("seeds", 10, ">= 20"),
+        ("reference", [], "reference: not a string"),
+        ("base_image", {"ref": 42, "digest": "sha256:0"}, "are strings"),
+        ("families", {"f": {"parameters": 7}}, "parameters is not a table"),
+        ("extra", 1, "not a suite key"),
+        ("admitted", {"aodv": {}}, "is the reference arm"),
+        ("admitted", {"ara": {"label": "x"}}, "needs its evidence URL"),
+        ("base_image", {"ref": "ghcr.io/x:latest-optimized", "digest": "sha256:0"}, "immutable"),
+    ):
+        bad = {**good, key: value}
+        expect(f"suite {key} {value!r}", suite_errors(bad, "global"), needle)
+    with tempfile.TemporaryDirectory() as root:
+        with open(os.path.join(root, "notes.md"), "w", encoding="utf-8") as f:
+            f.write("x\n")
+        with contextlib.redirect_stdout(io.StringIO()):
+            ok = suites_check_all(root)
+        expect("suites/ holds only suites", [] if not ok else ["passed"], None)
+    with contextlib.redirect_stdout(io.StringIO()):
+        ok = suites_check_all(SUITES_DIR)
+    expect("this repo's suites", [] if ok else ["failed"], None)
+    if not shutil.which("git"):
+        failures.append("git not found: the suite run cases did not run")
+        return
+    with tempfile.TemporaryDirectory() as repo:
+        env_git = ["-c", "user.name=t", "-c", "user.email=t@example.invalid"]
+
+        def g(*a):
+            r = subprocess.run(["git", "-C", repo, *env_git, *a], capture_output=True, text=True)
+            if r.returncode:
+                failures.append(f"git {a}: {r.stderr}")
+            return r.stdout.strip()
+
+        def commit(text):
+            with open(os.path.join(repo, "suites", "global.toml"), "w", encoding="utf-8") as f:
+                f.write(text)
+            g("add", "suites/global.toml")
+            g("commit", "-q", "-m", "suite")
+            return g("rev-parse", "HEAD")
+
+        g("init", "-q", "-b", "main")
+        os.makedirs(os.path.join(repo, "suites"))
+        c1 = commit(_suite_text(example, {sc["name"]: sc["parameters"]}))
+        c2 = commit(_suite_text(example, {sc["name"]: sc["parameters"], "more": {"x": 1}}))
+
+        def run(name, needle, pin=c1, mutate=None, cell_arms=arms):
+            with tempfile.TemporaryDirectory() as root:
+                m = json.loads(json.dumps(example))
+                url = f"https://github.com/swarm-routing/benchmarks/blob/{pin}/suites/global.toml"
+                m["preregistration"] = {"url": url}
+                if mutate:
+                    mutate(m)
+                path = _make_run(root, m, _cell(m, cell_arms, m["seeds"]))
+                expect(name, run_errors(path, repo), needle)
+
+        def scen(**kw):
+            return lambda m: m["scenarios"][0].update(kw)
+
+        run("suite run passes", None)
+        run("suite run at a later version", "family more has no scenario", pin=c2)
+        run("suite run unknown commit", "not readable in this clone", pin="0" * 40)
+        run(
+            "suite run base digest",
+            "base_image.digest",
+            mutate=lambda m: m["base_image"].update(digest="sha256:" + "c" * 64),
+        )
+        run(
+            "suite run seeds",
+            "seeds are not the suite's",
+            mutate=lambda m: m.update(seeds=list(range(2, 22))),
+        )
+        params = {**sc["parameters"], "time": float(sc["parameters"]["time"])}
+        run("suite run numbers by value", None, mutate=scen(parameters=params))
+        params = {**sc["parameters"], "flows": True}
+        run("suite run bool is no number", "parameters are not the", mutate=scen(parameters=params))
+        params = {**sc["parameters"], "flows": 11}
+        run(
+            "suite run parameters",
+            "parameters are not the family's",
+            mutate=scen(parameters=params),
+        )
+        run(
+            "suite run arm not admitted",
+            "arm olsr is not admitted",
+            mutate=scen(arms=["olsr", "aodv"]),
+            cell_arms=["olsr", "aodv"],
+        )
+        run(
+            "suite run without the reference",
+            "lacks the reference arm aodv",
+            mutate=scen(arms=["ara"]),
+            cell_arms=["ara"],
+        )
+        run(
+            "suite run scenario outside the suite",
+            "scenario other is not a family",
+            mutate=scen(name="other"),
+        )
+
+
 def self_test():
     failures = []
 
@@ -1617,6 +1917,7 @@ def self_test():
             ok = check_all(root)
         expect("all fails on both", [] if not ok and "stray.txt" in buf.getvalue() else ["x"], None)
     _legacy_self_test(expect)
+    _suite_self_test(expect, failures, example, arms, seeds)
     # rule 10: immutability against a merge base
     if shutil.which("git"):
         with tempfile.TemporaryDirectory() as repo:
@@ -1713,6 +2014,9 @@ def main(argv=None):
     c.add_argument("runs", nargs="+")
     a = sub.add_parser("all")
     a.add_argument("root", nargs="?", default=os.path.join(REPO, "runs"))
+    a.add_argument(
+        "--suites", default=SUITES_DIR, help="the suites to check too (default: suites/)"
+    )
     mf = sub.add_parser("manifest")
     mf.add_argument("file")
     lg = sub.add_parser("legacy", help="the pre-org archive under legacy/ (ADR-0003)")
@@ -1730,7 +2034,8 @@ def main(argv=None):
             ok = report(r, run_errors(r)) and ok
         return 0 if ok else 1
     if args.cmd == "all":
-        return 0 if check_all(args.root) else 1
+        ok = check_all(args.root)
+        return 0 if suites_check_all(args.suites) and ok else 1
     if args.cmd == "manifest":
         try:
             m = load_json(args.file)

@@ -22,6 +22,7 @@ runs/<yyyy-mm-dd>-<campaign>/   one run: manifest.json + every file it lists (im
 verdicts/                       (planned) paired comparison tables, recomputed from runs/ by ns3-tool
 legacy/<source>/<cell>/         a pre-org cell (ADR-0003): the file a release tag published + manifest.json; verdicts never read it
 legacy/<source>/INDEX.md        generated from the cells' manifests (import_anthocnet.py index); never edit by hand
+suites/<name>.toml              a suite (ADR-0002, #23): families, seeds, reference arm, base image, admitted protocols; a run pins one by its preregistration URL at a commit
 schemas/manifest.schema.json    the run manifest (JSON Schema; schema_version 1)
 schemas/legacy-manifest.schema.json   the legacy cell manifest (its own schema_version 1; provenance pre-org)
 schemas/markers/v<N>.json       the marker-line contract versions the data may use (v1: routing-bench today)

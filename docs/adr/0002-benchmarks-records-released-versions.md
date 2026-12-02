@@ -44,6 +44,8 @@ At acceptance none of the machinery exists yet. Planned, under swarm-routing/.gi
 
 Until these land, runs reach this repository by hand, as the first one did.
 
+Update 2026-12-02 (#23): the global suite exists, minimal, as `suites/global.toml`: the families `grid-rwp` and `static-mesh`, seeds 1–20, AODV as the reference arm on ns3-dev 3.48-optimized by digest, AntHocNet and ARA admitted. A run names its suite by pinning the file at a commit as its pre-registration, and `tools/validate_run.py` checks it against that version. The gate rule of item 3, as the maintainer decided on #23: an anchor that ends in a written infeasibility verdict counts as cleared, and such a protocol's numbers carry the label "anchor: written infeasibility verdict" wherever they are reported. The runner-minute budget, the triggers and the specialized suites are still to come under #23.
+
 ## Consequences
 
 - A protocol's published number always traces to a release tag, an image digest and a recorded run here. A number measured on a branch is never published as the protocol's result.

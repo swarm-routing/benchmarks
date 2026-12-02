@@ -1,0 +1,50 @@
+# Copyright (c) 2026 Daniel Joppi (https://github.com/swarm-routing)
+# SPDX-License-Identifier: GPL-2.0-only
+#
+# The global suite (ADR-0002 item 3, #23): every released protocol admitted
+# below, on every family below, on identical seeds, against the same stock
+# reference arm. It starts minimal, with the setup of the first recorded run
+# (runs/2026-11-10-anthocnet-aodv-smoke); more families come one per PR
+# (maintainer decision on #23, 2026-12-02).
+#
+# A run is recorded against this suite by pinning it: its manifest's
+# preregistration is the URL of this file at a commit of main,
+#   https://github.com/swarm-routing/benchmarks/blob/<commit>/suites/global.toml
+# and tools/validate_run.py then checks the run against that version: the base
+# image, the seeds, one scenario per family with the family's parameters, the
+# reference arm in every scenario and every other arm admitted. A family added
+# later never invalidates a merged run.
+
+schema_version = 1
+name = "global"
+
+# The stock arm every admitted protocol is paired with.
+reference = "aodv"
+
+# RngRun first_seed .. first_seed + seeds - 1 (golden rule 6: >= 20).
+first_seed = 1
+seeds = 20
+
+# ns-3.48 by immutable digest: ns-3.49's AODV livelocks (AntHocNet#843), so the
+# AODV reference stays on 3.48 (the precedent run's image).
+[base_image]
+ref = "ghcr.io/swarm-routing/ns3-dev:3.48-optimized-fb7596b"
+digest = "sha256:5585a93c5cea1980592539e2d26a4e111e0ff4b0cc63b3dfd6ea5de459d80d3f"
+
+# A protocol is admitted once it clears the three gates (golden rule 6). An
+# anchor that ends in a written infeasibility verdict counts as cleared
+# (maintainer decision on #23, 2026-12-02); such a protocol carries `label`,
+# shown next to its numbers wherever they are reported, so no reader takes
+# them for a reproduction of the paper's trend, and `evidence`, the verdict.
+[admitted.anthocnet]
+
+[admitted.ara]
+label = "anchor: written infeasibility verdict"
+evidence = "https://github.com/swarm-routing/ARA/blob/36c820a1b6f2570f2a40991259402e3bc4da5b2f/docs/benchmarks/v0.3.0-anchor.md"
+
+# Each family is one scenario of a run, with exactly these harness parameters.
+[families.grid-rwp]
+parameters = { scenario = "paper", nNodes = 50, time = 300, areaX = 1500, areaY = 300, speed = 20, pause = 30, range = 300, propagation = "range", mobility = "rwp", transport = "udp", diag = true }
+
+[families.static-mesh]
+parameters = { scenario = "paper", nNodes = 50, time = 300, areaX = 1500, areaY = 300, speed = 20, pause = 300, range = 300, propagation = "range", mobility = "rwp", transport = "udp", diag = true }
