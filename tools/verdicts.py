@@ -150,8 +150,9 @@ def write_all(runs_root, out, reader, repo=REPO):
 
 def drift(want_dir, have_dir):
     """Every difference between the regenerated and the committed verdicts."""
-    want = set(os.listdir(want_dir))
-    have = set(os.listdir(have_dir)) if os.path.isdir(have_dir) else set()
+    mine = validate_run.RUN_VERDICT.match
+    want = {f for f in os.listdir(want_dir) if mine(f)}
+    have = {f for f in os.listdir(have_dir) if mine(f)} if os.path.isdir(have_dir) else set()
     out = [f"verdicts/{f}: missing (a run without its verdict file)" for f in sorted(want - have)]
     out += [f"verdicts/{f}: no run of that name" for f in sorted(have - want)]
     for f in sorted(want & have):

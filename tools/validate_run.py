@@ -100,6 +100,9 @@ MARKERS_DIR = os.path.join(REPO, "schemas", "markers")
 EXAMPLE_PATH = os.path.join(REPO, "schemas", "examples", "manifest.example.json")
 VERDICT_SCHEMA_PATH = os.path.join(REPO, "schemas", "verdict.schema.json")
 VERDICTS_DIR = os.path.join(REPO, "verdicts")
+# verdicts/<yyyy-mm-dd>-<campaign>.json is a run's verdict; any other name there
+# is an aggregate its own generator writes and checks (the index, the overview).
+RUN_VERDICT = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}-[a-z0-9][a-z0-9._-]*\.json$")
 MANIFEST = "manifest.json"
 
 MARKER = re.compile(r"^##([A-Z]+)##(?:\s+(.*))?$")
@@ -583,7 +586,11 @@ def verdicts_check_all(runs_root, verdicts_root):
         if os.path.isdir(runs_root)
         else set()
     )
-    files = set(os.listdir(verdicts_root)) if os.path.isdir(verdicts_root) else set()
+    files = (
+        {f for f in os.listdir(verdicts_root) if RUN_VERDICT.match(f)}
+        if os.path.isdir(verdicts_root)
+        else set()
+    )
     ok = True
     for f in sorted(files - {f"{r}.json" for r in runs}):
         ok = report(os.path.join(verdicts_root, f), [f"{f}: no run of that name"]) and ok
@@ -1176,6 +1183,8 @@ def immutable_errors(repo, base):
         status, path = line.split("\t", 1)
         parts = path.split("/")
         if parts[0] == "verdicts":
+            if len(parts) != 2 or not RUN_VERDICT.match(parts[1]):
+                continue  # a generated aggregate (index, overview): checked by its generator
             # a merged run's verdict file is immutable like the run (#89); it may be
             # added once, for a run merged before verdicts existed
             if status != "A":
@@ -1513,6 +1522,12 @@ def _verdict_self_test(expect, example):
         with contextlib.redirect_stdout(io.StringIO()):
             ok = verdicts_check_all(runs, verdicts)
         expect("an orphan verdict fails", [] if not ok else ["passed"], None)
+        os.remove(os.path.join(verdicts, "2026-01-01-gone.json"))
+        with open(os.path.join(verdicts, "index.json"), "w", encoding="utf-8") as f:
+            f.write("{}\n")
+        with contextlib.redirect_stdout(io.StringIO()):
+            ok = verdicts_check_all(runs, verdicts)
+        expect("an aggregate is no run verdict", [] if ok else ["failed"], None)
 
 
 def _suite_text(m, families):
@@ -2098,6 +2113,7 @@ def self_test():
 
             scenario("new run", None, lambda: write("runs/2026-11-21-b/c.txt", "x\n"))
             scenario("new verdict", None, lambda: write("verdicts/2026-11-21-b.json", "{}\n"))
+            scenario("an aggregate changes", None, lambda: write("verdicts/index.json", "[]\n"))
             scenario(
                 "edit a merged verdict",
                 "edits a merged verdict",
