@@ -30,7 +30,9 @@ read, never legacy/ (ADR-0003). Stdlib only, besides the reader.
 
 import argparse
 import builtins
+import difflib
 import filecmp
+import itertools
 import json
 import os
 import subprocess
@@ -158,7 +160,15 @@ def drift(want_dir, have_dir):
     for f in sorted(want & have):
         if not filecmp.cmp(os.path.join(want_dir, f), os.path.join(have_dir, f), shallow=False):
             out.append(f"verdicts/{f}: differs from the regenerated file (hand-edited or stale)")
+            out += _diff(os.path.join(have_dir, f), os.path.join(want_dir, f))
     return out
+
+
+def _diff(have, want, limit=20):
+    """The first lines of the committed-vs-regenerated diff, so a failure shows what moved."""
+    with open(have, encoding="utf-8") as a, open(want, encoding="utf-8") as b:
+        lines = difflib.unified_diff(a.readlines(), b.readlines(), "committed", "regenerated", n=0)
+        return [f"    {line.rstrip()}" for line in itertools.islice(lines, limit)]
 
 
 def main(argv=None):
