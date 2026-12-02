@@ -812,11 +812,19 @@ def suite_errors(s, name, planning=True):
         for arm, a in adm.items():
             if not isinstance(a, dict) or set(a) - ADMITTED_KEYS:
                 errs.append(f"admitted.{arm}: takes only {', '.join(sorted(ADMITTED_KEYS))}")
-            elif (planning or "repo" in a) and not SUITE_REPO.fullmatch(str(a.get("repo", ""))):
+            elif (planning or "repo" in a) and not (
+                isinstance(a.get("repo"), str) and SUITE_REPO.fullmatch(a["repo"])
+            ):
                 errs.append(f"admitted.{arm}: repo is not owner/repo")
-            elif "subdir" in a and not SUITE_SUBDIR.fullmatch(str(a["subdir"])):
+            elif "subdir" in a and not (
+                isinstance(a["subdir"], str) and SUITE_SUBDIR.fullmatch(a["subdir"])
+            ):
                 errs.append(f"admitted.{arm}: subdir is not a module directory ([A-Za-z0-9._/-]+)")
-            elif "label" in a and not str(a.get("evidence", "")).startswith("https://"):
+            elif any(k in a and not (isinstance(a[k], str) and a[k]) for k in ("install", "label")):
+                errs.append(f"admitted.{arm}: install and label are non-empty strings")
+            elif "label" in a and not (
+                isinstance(a.get("evidence"), str) and a["evidence"].startswith("https://")
+            ):
                 errs.append(f"admitted.{arm}: a label needs its evidence URL")
     fam = s["families"]
     if not isinstance(fam, dict) or not fam:
@@ -1785,6 +1793,8 @@ def _suite_self_test(expect, failures, example, arms, seeds):
         ("admitted", {"ara": {"repo": "a/b", "subdir": 'ns3"bad'}}, "subdir is not a module"),
         ("admitted", {"ara": {"repo": "a/b", "subdir": "ns3\n"}}, "subdir is not a module"),
         ("admitted", {"ara": {"repo": "a/b\n"}}, "repo is not owner/repo"),
+        ("admitted", {"ara": {"repo": "a/b", "subdir": False}}, "subdir is not a module"),
+        ("admitted", {"ara": {"repo": "a/b", "install": 1}}, "non-empty strings"),
         ("base_image", {"ref": "ghcr.io/x:latest-optimized", "digest": "sha256:0"}, "immutable"),
     ):
         bad = {**good, key: value}
