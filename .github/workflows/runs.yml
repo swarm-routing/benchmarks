@@ -57,6 +57,10 @@ jobs:
         run: |
           make reader READER_DIR="$RUNNER_TEMP/sim-tools-reader"
           python3 -I tools/verdicts.py check --ns3-tools "$RUNNER_TEMP/sim-tools-reader/python"
+      - name: Overview self-test (#25)
+        run: python3 -I tools/overview.py --self-test
+      - name: The overview is the generated one, byte for byte (#25)
+        run: python3 -I tools/overview.py check
       - name: Importer self-test (legacy, fixture AntHocNet repository)
         run: python3 -I tools/import_anthocnet.py --self-test
       - name: Every legacy cell validates, and each INDEX.md is the generated one (ADR-0003)

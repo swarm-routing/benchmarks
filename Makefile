@@ -35,6 +35,8 @@ test: ## the fast tests CI runs on every PR
 	python3 -I tools/verdicts.py --self-test
 	$(MAKE) --no-print-directory reader
 	python3 -I tools/verdicts.py check --ns3-tools "$(READER_DIR)/python"
+	python3 -I tools/overview.py --self-test
+	python3 -I tools/overview.py check
 
 lint: ## static checks, no changes
 	actionlint

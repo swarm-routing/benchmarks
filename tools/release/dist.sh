@@ -35,6 +35,7 @@ pkg="$tmp/$name"
 mkdir -p "$pkg"
 paths=(runs schemas tools LICENSE LICENSE-MIT LICENSING.md README.md CITATION.cff)
 if [[ -d "$repo/verdicts" ]]; then paths+=(verdicts); fi
+if [[ -f "$repo/OVERVIEW.md" ]]; then paths+=(OVERVIEW.md); fi
 if [[ -d "$repo/legacy" ]]; then paths+=(legacy); fi
 for p in CITATION.cff LICENSE README.md; do
     [[ -f "$repo/$p" ]] || { echo "dist.sh: $p is missing" >&2; exit 1; }
