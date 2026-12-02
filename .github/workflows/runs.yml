@@ -50,6 +50,13 @@ jobs:
         run: python3 -I tools/validate_run.py manifest schemas/examples/manifest.example.json
       - name: Every run validates (a directory without a manifest fails)
         run: python3 -I tools/validate_run.py all
+      - name: Verdicts self-test (#89)
+        run: python3 -I tools/verdicts.py --self-test
+      - name: Every run's verdict file is the pinned reader's, byte for byte (#89, golden rule 12)
+        timeout-minutes: 5  # a shallow fetch of one sim-tools commit and a few cells
+        run: |
+          make reader READER_DIR="$RUNNER_TEMP/sim-tools-reader"
+          python3 -I tools/verdicts.py check --ns3-tools "$RUNNER_TEMP/sim-tools-reader/python"
       - name: Importer self-test (legacy, fixture AntHocNet repository)
         run: python3 -I tools/import_anthocnet.py --self-test
       - name: Every legacy cell validates, and each INDEX.md is the generated one (ADR-0003)
