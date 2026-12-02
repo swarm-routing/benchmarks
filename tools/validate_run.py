@@ -583,6 +583,11 @@ def suite_errors(s, name):
         return errs
     if s["schema_version"] != 1:
         errs.append(f"schema_version: {s['schema_version']} is not 1")
+    for k in ("name", "reference"):
+        if not isinstance(s[k], str):
+            errs.append(f"{k}: not a string")
+    if errs:
+        return errs
     if s["name"] != name:
         errs.append(f"name: {s['name']} is not the file's name {name}")
     if not _int(s["first_seed"]) or s["first_seed"] < 1:
@@ -592,6 +597,8 @@ def suite_errors(s, name):
     base = s["base_image"]
     if not isinstance(base, dict) or set(base) != {"ref", "digest"}:
         errs.append("base_image: needs exactly ref and digest")
+    elif not all(isinstance(base[k], str) for k in ("ref", "digest")):
+        errs.append("base_image: ref and digest are strings")
     else:
         if "latest" in base["ref"] or not re.search(r"-optimized-[0-9a-f]{7}$", base["ref"]):
             errs.append(
@@ -617,6 +624,8 @@ def suite_errors(s, name):
         for f, v in fam.items():
             if not isinstance(v, dict) or set(v) != {"parameters"}:
                 errs.append(f"families.{f}: needs exactly parameters")
+            elif not isinstance(v["parameters"], dict):
+                errs.append(f"families.{f}: parameters is not a table")
     return errs
 
 
@@ -638,6 +647,22 @@ def suites_check_all(root):
             continue
         ok = report(path, suite_errors(s, entry[: -len(".toml")])) and ok
     return ok
+
+
+def _same_value(a, b):
+    """Equal, numbers by value (900 == 900.0), a bool never equal to a number."""
+    num = (int, float)
+    if (
+        isinstance(a, bool)
+        or isinstance(b, bool)
+        or not (isinstance(a, num) and isinstance(b, num))
+    ):
+        return type(a) is type(b) and a == b
+    return a == b
+
+
+def _same_params(run, suite):
+    return set(run) == set(suite) and all(_same_value(run[k], suite[k]) for k in suite)
 
 
 def run_suite_errors(m, repo=REPO):
@@ -669,7 +694,7 @@ def run_suite_errors(m, repo=REPO):
     for f in sorted(set(scen) - set(s["families"])):
         errs.append(f"{where}: scenario {f} is not a family of the suite")
     for f in sorted(set(scen) & set(s["families"])):
-        if not _same(scen[f]["parameters"], s["families"][f]["parameters"]):
+        if not _same_params(scen[f]["parameters"], s["families"][f]["parameters"]):
             errs.append(f"{where}: {f} parameters are not the family's")
         arms = scen[f]["arms"]
         if s["reference"] not in arms:
@@ -1384,6 +1409,9 @@ def _suite_self_test(expect, failures, example, arms, seeds):
     expect("suite named after its file", suite_errors(good, "other"), "is not the file's name")
     for key, value, needle in (
         ("seeds", 10, ">= 20"),
+        ("reference", [], "reference: not a string"),
+        ("base_image", {"ref": 42, "digest": "sha256:0"}, "are strings"),
+        ("families", {"f": {"parameters": 7}}, "parameters is not a table"),
         ("extra", 1, "not a suite key"),
         ("admitted", {"aodv": {}}, "is the reference arm"),
         ("admitted", {"ara": {"label": "x"}}, "needs its evidence URL"),
@@ -1450,6 +1478,10 @@ def _suite_self_test(expect, failures, example, arms, seeds):
             "seeds are not the suite's",
             mutate=lambda m: m.update(seeds=list(range(2, 22))),
         )
+        params = {**sc["parameters"], "time": float(sc["parameters"]["time"])}
+        run("suite run numbers by value", None, mutate=scen(parameters=params))
+        params = {**sc["parameters"], "flows": True}
+        run("suite run bool is no number", "parameters are not the", mutate=scen(parameters=params))
         params = {**sc["parameters"], "flows": 11}
         run(
             "suite run parameters",
