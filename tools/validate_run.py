@@ -751,6 +751,9 @@ SUITE_URL = re.compile(
 )
 ADMITTED_KEYS = {"repo", "subdir", "install", "label", "evidence"}
 SUITE_REPO = re.compile(r"^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$")
+# A module spec's subdir, as the campaign driver's `name=owner/repo@commit:subdir`
+# (tools/release_run.py MODULE): it is written into a quoted plan string.
+SUITE_SUBDIR = re.compile(r"^[A-Za-z0-9._/-]+$")
 SUITE_KEYS = {
     "schema_version",
     "name",
@@ -767,8 +770,10 @@ def _int(v):
     return isinstance(v, int) and not isinstance(v, bool)
 
 
-def suite_errors(s, name):
-    """The shape of one suite; `name` is its file's stem."""
+def suite_errors(s, name, planning=True):
+    """The shape of one suite; `name` is its file's stem. `planning`: the suite
+    plans release runs (suites/ today), so every admitted protocol needs its
+    repo; False checks a version a run pinned, which may predate `repo`."""
     errs = [f"{k}: missing" for k in sorted(SUITE_KEYS - set(s))]
     errs += [f"{k}: not a suite key" for k in sorted(set(s) - SUITE_KEYS)]
     if errs:
@@ -807,9 +812,19 @@ def suite_errors(s, name):
         for arm, a in adm.items():
             if not isinstance(a, dict) or set(a) - ADMITTED_KEYS:
                 errs.append(f"admitted.{arm}: takes only {', '.join(sorted(ADMITTED_KEYS))}")
-            elif not SUITE_REPO.match(str(a.get("repo", ""))):
+            elif (planning or "repo" in a) and not (
+                isinstance(a.get("repo"), str) and SUITE_REPO.fullmatch(a["repo"])
+            ):
                 errs.append(f"admitted.{arm}: repo is not owner/repo")
-            elif "label" in a and not str(a.get("evidence", "")).startswith("https://"):
+            elif "subdir" in a and not (
+                isinstance(a["subdir"], str) and SUITE_SUBDIR.fullmatch(a["subdir"])
+            ):
+                errs.append(f"admitted.{arm}: subdir is not a module directory ([A-Za-z0-9._/-]+)")
+            elif any(k in a and not (isinstance(a[k], str) and a[k]) for k in ("install", "label")):
+                errs.append(f"admitted.{arm}: install and label are non-empty strings")
+            elif "label" in a and not (
+                isinstance(a.get("evidence"), str) and a["evidence"].startswith("https://")
+            ):
                 errs.append(f"admitted.{arm}: a label needs its evidence URL")
     fam = s["families"]
     if not isinstance(fam, dict) or not fam:
@@ -873,7 +888,7 @@ def run_suite_errors(m, repo=REPO):
         s = tomllib.loads(shown.stdout)
     except tomllib.TOMLDecodeError as e:
         return [f"{where}: not TOML ({e})"]
-    errs = [f"{where}: {e}" for e in suite_errors(s, name)]
+    errs = [f"{where}: {e}" for e in suite_errors(s, name, planning=False)]
     if errs:
         return errs
     for k in ("ref", "digest"):
@@ -1775,10 +1790,22 @@ def _suite_self_test(expect, failures, example, arms, seeds):
         ("admitted", {"ara": {"repo": "a/b", "label": "x"}}, "needs its evidence URL"),
         ("admitted", {"ara": {"label": "x"}}, "repo is not owner/repo"),
         ("admitted", {"ara": {"repo": "a/b", "x": 1}}, "takes only"),
+        ("admitted", {"ara": {"repo": "a/b", "subdir": 'ns3"bad'}}, "subdir is not a module"),
+        ("admitted", {"ara": {"repo": "a/b", "subdir": "ns3\n"}}, "subdir is not a module"),
+        ("admitted", {"ara": {"repo": "a/b\n"}}, "repo is not owner/repo"),
+        ("admitted", {"ara": {"repo": "a/b", "subdir": False}}, "subdir is not a module"),
+        ("admitted", {"ara": {"repo": "a/b", "install": 1}}, "non-empty strings"),
         ("base_image", {"ref": "ghcr.io/x:latest-optimized", "digest": "sha256:0"}, "immutable"),
     ):
         bad = {**good, key: value}
         expect(f"suite {key} {value!r}", suite_errors(bad, "global"), needle)
+    # A version a run pinned before `repo` existed (9cdc86c's empty entries)
+    # stays valid for that run; a planning suite still needs every repo.
+    early = {**good, "admitted": {"ara": {}}}
+    expect("a pinned suite without repo", suite_errors(early, "global", planning=False), None)
+    expect("a planning suite without repo", suite_errors(early, "global"), "repo is not")
+    sub = {**good, "admitted": {"ara": {"repo": "a/b", "subdir": "ns3"}}}
+    expect("suite subdir ns3", suite_errors(sub, "global"), None)
     with tempfile.TemporaryDirectory() as root:
         with open(os.path.join(root, "notes.md"), "w", encoding="utf-8") as f:
             f.write("x\n")
