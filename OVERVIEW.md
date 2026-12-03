@@ -12,9 +12,11 @@ Every number comes from `verdicts/latest.json`; the history is
 | Protocol | vs | n | dPDR (pp) [95% CI] | d delay99 (ms) [95% CI] | dNRL [95% CI] | Verdict | Run | Commit | Image |
 |---|---|---|---|---|---|---|---|---|---|
 | anthocnet | aodv | 20 | +11.55 [+10.44, +12.67] | -200.95 [-259.25, -140.70] | -20.42 [-21.38, -19.46] | PAIRED-IMPROVED | `2026-11-10-anthocnet-aodv-smoke` | `4fe1400` | ns-3 3.48 `3d565ff5b61a` |
+| ara (anchor: written infeasibility verdict) | aodv | 20 | -15.95 [-19.10, -12.79] | -587.30 [-629.45, -542.35] | -28.19 [-29.14, -27.24] | PAIRED-MIXED | `2026-12-02-global-ara-v0-5-0` | `36c820a` | ns-3 3.48 `2e98649adf99` |
 
 ## static-mesh
 
 | Protocol | vs | n | dPDR (pp) [95% CI] | d delay99 (ms) [95% CI] | dNRL [95% CI] | Verdict | Run | Commit | Image |
 |---|---|---|---|---|---|---|---|---|---|
 | anthocnet | aodv | 20 | +3.89 [+2.98, +4.80] | -224.40 [-256.35, -195.40] | -14.32 [-15.70, -12.93] | PAIRED-IMPROVED | `2026-11-10-anthocnet-aodv-smoke` | `4fe1400` | ns-3 3.48 `3d565ff5b61a` |
+| ara (anchor: written infeasibility verdict) | aodv | 20 | +4.75 [+4.07, +5.44] | -228.50 [-260.85, -199.25] | -19.20 [-20.53, -17.87] | PAIRED-IMPROVED | `2026-12-02-global-ara-v0-5-0` | `36c820a` | ns-3 3.48 `2e98649adf99` |

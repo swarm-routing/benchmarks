@@ -1,0 +1,31 @@
+# The global suite's first run (swarm-routing/benchmarks#194; the suite and its
+# gate rule accepted on swarm-routing/benchmarks#23): ARA v0.5.0 against stock
+# AODV, 2 cells x 20 seeds, on one campaign image (#442).
+#
+#   ns3-campaign plan campaigns/global-ara-v0-5-0.toml
+#   ns3-campaign build campaigns/global-ara-v0-5-0.toml
+#   ns3-campaign dispatch campaigns/global-ara-v0-5-0.toml
+#
+# The modules are ARA v0.5.0's own benchmark-cell.yml ones (its `ara=ns3` at the
+# tag's commit, swarm-core and routing-bench at the same pins). ARA's
+# ns3/CMakeLists finds core/ one directory up, so the image build must keep the
+# ARA checkout whole for the `:ns3` subdir: `build` waits on that fix in
+# swarm-routing/.github's reusable-ns3-image.yml (#442).
+name = "global-ara-v0-5-0"
+base = "3.48-optimized"
+arms = ["ara", "aodv"]
+reference = "aodv"
+seeds = 20
+# The first module names the image (<commit7>-<base7>): the protocol under test.
+modules = [
+  "ara=swarm-routing/ARA@36c820a1b6f2570f2a40991259402e3bc4da5b2f:ns3",
+  "swarm-core=swarm-routing/swarm-adapter-ns3@36d9d75eddbd2c8489bfaba822f7abd89163463a",
+  "routing-bench=swarm-routing/ns3-tools@3d279b83392a00288050574cee4288f30205658b:ns3/routing-bench",
+]
+
+[cells.grid-rwp]
+args = "--scenario=paper --nNodes=50 --time=300 --areaX=1500 --areaY=300 --speed=20 --pause=30 --range=300 --propagation=range --mobility=rwp --transport=udp --diag"
+
+[cells.static-mesh]
+args = "--scenario=paper --nNodes=50 --time=300 --areaX=1500 --areaY=300 --speed=20 --pause=300 --range=300 --propagation=range --mobility=rwp --transport=udp --diag"
+blocks = 2

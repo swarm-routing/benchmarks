@@ -114,6 +114,128 @@
       "supersedes": null,
       "superseded_by": [],
       "verdict": "verdicts/2026-11-10-anthocnet-aodv-smoke.json"
+    },
+    {
+      "run": "2026-12-02-global-ara-v0-5-0",
+      "date": "2026-12-02",
+      "campaign": "global-ara-v0-5-0",
+      "base_image": {
+        "ref": "ghcr.io/swarm-routing/ns3-dev:3.48-optimized-fb7596b",
+        "digest": "sha256:5585a93c5cea1980592539e2d26a4e111e0ff4b0cc63b3dfd6ea5de459d80d3f"
+      },
+      "campaign_image": {
+        "ref": "ghcr.io/swarm-routing/ns3-tools-dev:36c820a-5585a93-optimized",
+        "digest": "sha256:2e98649adf993abea90dcfa6e03f87eb4e3470c33f29bd0afdb8db8b1a5ca1dc"
+      },
+      "modules": [
+        {
+          "name": "ara",
+          "repo": "swarm-routing/ARA",
+          "commit": "36c820a1b6f2570f2a40991259402e3bc4da5b2f"
+        },
+        {
+          "name": "swarm-core",
+          "repo": "swarm-routing/swarm-adapter-ns3",
+          "commit": "36d9d75eddbd2c8489bfaba822f7abd89163463a"
+        },
+        {
+          "name": "routing-bench",
+          "repo": "swarm-routing/ns3-tools",
+          "commit": "3d279b83392a00288050574cee4288f30205658b"
+        }
+      ],
+      "harness": {
+        "program": "routing-compare",
+        "module": "routing-bench"
+      },
+      "scenarios": [
+        {
+          "name": "grid-rwp",
+          "family": "grid-rwp",
+          "arms": [
+            "ara",
+            "aodv"
+          ],
+          "parameters": {
+            "scenario": "paper",
+            "nNodes": 50,
+            "time": 300,
+            "areaX": 1500,
+            "areaY": 300,
+            "speed": 20,
+            "pause": 30,
+            "range": 300,
+            "propagation": "range",
+            "mobility": "rwp",
+            "transport": "udp",
+            "diag": true
+          }
+        },
+        {
+          "name": "static-mesh",
+          "family": "static-mesh",
+          "arms": [
+            "ara",
+            "aodv"
+          ],
+          "parameters": {
+            "scenario": "paper",
+            "nNodes": 50,
+            "time": 300,
+            "areaX": 1500,
+            "areaY": 300,
+            "speed": 20,
+            "pause": 300,
+            "range": 300,
+            "propagation": "range",
+            "mobility": "rwp",
+            "transport": "udp",
+            "diag": true
+          }
+        }
+      ],
+      "seeds": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20
+      ],
+      "commands": [
+        "gh api -X POST repos/swarm-routing/sim-tools/actions/workflows/campaign-image.yml/dispatches --input - <<< '{\"ref\": \"main\", \"inputs\": {\"plan\": \"campaigns/global-ara-v0-5-0.toml\"}}'",
+        "gh api -X POST repos/swarm-routing/sim-tools/actions/workflows/campaign-cell.yml/dispatches --input - <<< '{\"ref\": \"main\", \"inputs\": {\"image\": \"ghcr.io/swarm-routing/ns3-tools-dev@sha256:2e98649adf993abea90dcfa6e03f87eb4e3470c33f29bd0afdb8db8b1a5ca1dc\", \"program\": \"routing-compare\", \"args\": \"--scenario=paper --nNodes=50 --time=300 --areaX=1500 --areaY=300 --speed=20 --pause=30 --range=300 --propagation=range --mobility=rwp --transport=udp --diag --protocols=ara,aodv --runs=20 --firstRun=1\", \"label\": \"global-ara-v0-5-0/grid-rwp\", \"key\": \"ae88846d5f9ad7417af97c3d774c90b511962dcb3236d65947c537ad3c1af776\"}}'",
+        "docker run --rm -e PROGRAM=routing-compare -e ARGS='--scenario=paper --nNodes=50 --time=300 --areaX=1500 --areaY=300 --speed=20 --pause=30 --range=300 --propagation=range --mobility=rwp --transport=udp --diag --protocols=ara,aodv --runs=20 --firstRun=1' ghcr.io/swarm-routing/ns3-tools-dev@sha256:2e98649adf993abea90dcfa6e03f87eb4e3470c33f29bd0afdb8db8b1a5ca1dc bash -c './ns3 run --no-build \"$PROGRAM $ARGS\"'",
+        "routing-compare --scenario=paper --nNodes=50 --time=300 --areaX=1500 --areaY=300 --speed=20 --pause=30 --range=300 --propagation=range --mobility=rwp --transport=udp --diag --protocols=ara,aodv --runs=20 --firstRun=1",
+        "gh api -X POST repos/swarm-routing/sim-tools/actions/workflows/campaign-cell.yml/dispatches --input - <<< '{\"ref\": \"main\", \"inputs\": {\"image\": \"ghcr.io/swarm-routing/ns3-tools-dev@sha256:2e98649adf993abea90dcfa6e03f87eb4e3470c33f29bd0afdb8db8b1a5ca1dc\", \"program\": \"routing-compare\", \"args\": \"--scenario=paper --nNodes=50 --time=300 --areaX=1500 --areaY=300 --speed=20 --pause=300 --range=300 --propagation=range --mobility=rwp --transport=udp --diag --protocols=ara,aodv --runs=10 --firstRun=1\", \"label\": \"global-ara-v0-5-0/static-mesh-s1\", \"key\": \"a53c9d7822694139334b595b87a6312c4c42adcfa63700a71bb84748246fc444\"}}'",
+        "docker run --rm -e PROGRAM=routing-compare -e ARGS='--scenario=paper --nNodes=50 --time=300 --areaX=1500 --areaY=300 --speed=20 --pause=300 --range=300 --propagation=range --mobility=rwp --transport=udp --diag --protocols=ara,aodv --runs=10 --firstRun=1' ghcr.io/swarm-routing/ns3-tools-dev@sha256:2e98649adf993abea90dcfa6e03f87eb4e3470c33f29bd0afdb8db8b1a5ca1dc bash -c './ns3 run --no-build \"$PROGRAM $ARGS\"'",
+        "routing-compare --scenario=paper --nNodes=50 --time=300 --areaX=1500 --areaY=300 --speed=20 --pause=300 --range=300 --propagation=range --mobility=rwp --transport=udp --diag --protocols=ara,aodv --runs=10 --firstRun=1",
+        "gh api -X POST repos/swarm-routing/sim-tools/actions/workflows/campaign-cell.yml/dispatches --input - <<< '{\"ref\": \"main\", \"inputs\": {\"image\": \"ghcr.io/swarm-routing/ns3-tools-dev@sha256:2e98649adf993abea90dcfa6e03f87eb4e3470c33f29bd0afdb8db8b1a5ca1dc\", \"program\": \"routing-compare\", \"args\": \"--scenario=paper --nNodes=50 --time=300 --areaX=1500 --areaY=300 --speed=20 --pause=300 --range=300 --propagation=range --mobility=rwp --transport=udp --diag --protocols=ara,aodv --runs=10 --firstRun=11\", \"label\": \"global-ara-v0-5-0/static-mesh-s11\", \"key\": \"ca36f20e14908fa44619da2fef5953df3fcd122af283a1016e668e1b30e701a5\"}}'",
+        "docker run --rm -e PROGRAM=routing-compare -e ARGS='--scenario=paper --nNodes=50 --time=300 --areaX=1500 --areaY=300 --speed=20 --pause=300 --range=300 --propagation=range --mobility=rwp --transport=udp --diag --protocols=ara,aodv --runs=10 --firstRun=11' ghcr.io/swarm-routing/ns3-tools-dev@sha256:2e98649adf993abea90dcfa6e03f87eb4e3470c33f29bd0afdb8db8b1a5ca1dc bash -c './ns3 run --no-build \"$PROGRAM $ARGS\"'",
+        "routing-compare --scenario=paper --nNodes=50 --time=300 --areaX=1500 --areaY=300 --speed=20 --pause=300 --range=300 --propagation=range --mobility=rwp --transport=udp --diag --protocols=ara,aodv --runs=10 --firstRun=11"
+      ],
+      "preregistration": "https://github.com/swarm-routing/benchmarks/blob/cb7ebea3ac194bc8bca9fa7e801eed3618736341/suites/global.toml",
+      "suite": {
+        "name": "global",
+        "commit": "cb7ebea3ac194bc8bca9fa7e801eed3618736341"
+      },
+      "supersedes": null,
+      "superseded_by": [],
+      "verdict": "verdicts/2026-12-02-global-ara-v0-5-0.json"
     }
   ]
 }
