@@ -78,7 +78,7 @@
     }
   ],
   "preregistration": {
-    "path": "plan.toml"
+    "url": "https://github.com/swarm-routing/benchmarks/blob/cb7ebea3ac194bc8bca9fa7e801eed3618736341/suites/global.toml"
   },
   "seeds": [
     1,
@@ -132,7 +132,7 @@
     },
     {
       "path": "plan.toml",
-      "kind": "preregistration",
+      "kind": "other",
       "sha256": "dacbb6c01acdaa429cdd77749098da51aa9aa654dcf1fbc2d36517d78edb2455"
     }
   ]

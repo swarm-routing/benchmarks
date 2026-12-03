@@ -1,0 +1,67 @@
+{
+  "schema_version": 1,
+  "run": "2026-12-02-global-ara-v0-5-0",
+  "reader": {
+    "repo": "swarm-routing/sim-tools",
+    "tag": "v1.2.0",
+    "commit": "8c1a9b36d1aa4f20242b24b8692c69256b1f8564",
+    "function": "ns3_tool.bench_parse.paired_stats"
+  },
+  "reference": "aodv",
+  "comparisons": [
+    {
+      "scenario": "grid-rwp",
+      "arm": "ara",
+      "label": "anchor: written infeasibility verdict",
+      "n": 20,
+      "metrics": {
+        "pdr": {
+          "delta": -15.945,
+          "ci95_lo": -19.104137569,
+          "ci95_hi": -12.785862431,
+          "p": 9.55574483908e-05
+        },
+        "delay99": {
+          "delta": -587.3,
+          "ci95_lo": -629.45,
+          "ci95_hi": -542.35,
+          "p": 9.55574483908e-05
+        },
+        "nrl": {
+          "delta": -28.1885,
+          "ci95_lo": -29.1357813719,
+          "ci95_hi": -27.2412186281,
+          "p": 9.55574483908e-05
+        }
+      },
+      "verdict": "PAIRED-MIXED"
+    },
+    {
+      "scenario": "static-mesh",
+      "arm": "ara",
+      "label": "anchor: written infeasibility verdict",
+      "n": 20,
+      "metrics": {
+        "pdr": {
+          "delta": 4.755,
+          "ci95_lo": 4.07028183957,
+          "ci95_hi": 5.43971816043,
+          "p": 9.43553195003e-05
+        },
+        "delay99": {
+          "delta": -228.5,
+          "ci95_lo": -260.85,
+          "ci95_hi": -199.25,
+          "p": 9.54233081282e-05
+        },
+        "nrl": {
+          "delta": -19.1995,
+          "ci95_lo": -20.5252869907,
+          "ci95_hi": -17.8737130093,
+          "p": 1.90734863281e-06
+        }
+      },
+      "verdict": "PAIRED-IMPROVED"
+    }
+  ]
+}
