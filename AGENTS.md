@@ -32,7 +32,7 @@ tools/validate_run.py           the validator CI runs (+ test_validate_run.py): 
 tools/import_anthocnet.py       imports one family of AntHocNet's results/cells/ from a release tag into legacy/anthocnet/ (+ test_import_anthocnet.py) — MIT OR GPL-2.0-only
 tools/overview.py               verdicts/latest.json, history.json and OVERVIEW.md from the verdict files and the index; `check` fails on drift (#25) — MIT OR GPL-2.0-only
 tools/verdicts.py               verdicts/<run>.json from runs/ with the pinned reader (`make reader`); `check` fails on drift (#89) — MIT OR GPL-2.0-only
-tools/release_run.py            a release trigger's payload -> one ns3-campaign plan per protocol, from suites/global.toml (#24; release-run.yml) — MIT OR GPL-2.0-only
+tools/release_run.py            a release trigger's payload -> one ns3-campaign plan per protocol, from suites/global.toml, and `record`, the collected run made a release run (#24; release-run.yml) — MIT OR GPL-2.0-only
 tools/release/                  the dataset release (#39): dist.sh (`make dist`: benchmarks-<ver>.tar.gz), runs_notes.py
                                 (Commitizen's pre-bump hook: the runs a release adds, with their pins, into CHANGELOG.md) — MIT OR GPL-2.0-only
 .cz.toml, CITATION.cff          SemVer releases through swarm-routing/.github's reusable-release.yml (release.yml); type: dataset
