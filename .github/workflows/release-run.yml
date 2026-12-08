@@ -13,13 +13,22 @@ name: Release run
 # (workflow_dispatch). tools/release_run.py validates it and writes one
 # ns3-campaign plan per protocol from the suite, with each protocol's
 # dependencies read from its cell workflow at the released commit; the plans
-# are this run's artifact.
+# are this run's artifact, and `ns3-campaign plan` prints every cell each would
+# run (the dry run).
 #
-# Slice 1 of #24: dispatching the plans is not wired yet. It needs sim-tools'
-# campaign-image.yml to take a plan it is handed (it reads only its own
-# committed campaigns/ today) and an org App token to dispatch there and open
-# the run PR here; until then the last step says so and the plans are
-# dispatched as a hand step.
+# Unless it is a dry run (workflow_dispatch's dry_run, on by default; a
+# repository_dispatch always records), `run` then records each plan, one after
+# another: swarm-routing/sim-tools' ns3-campaign, pinned below, builds the
+# campaign image from the plan's text (`build --inline`, on the suite's base
+# by digest, golden rule 13: optimized), dispatches every cell there by digest
+# (`dispatch --wait`, at the plan's cap), waits for them and collects
+# runs/<date>-<trigger>-<arm>-<subject>/; `release_run.py record` pins the
+# suite at this workflow's commit as the preregistration and writes the
+# trigger into the notes; validate_run.py checks it; the verdict, the index and
+# the overview are regenerated with the pinned reader; and the org bot opens
+# the run's PR from bot/release-run-<name>, which runs.yml validates and which
+# merges like any PR. A rerun of an unchanged release writes the same plan,
+# reuses the same cells by key and records the same bytes (golden rule 5).
 on:
   repository_dispatch:
     types: [protocol-release, ns3-release, tool-release]
@@ -33,9 +42,21 @@ on:
       payload:
         description: 'Its payload, one JSON object (see tools/release_run.py)'
         required: true
+      dry_run:
+        description: 'Only plan: print what would run, dispatch nothing'
+        required: false
+        type: boolean
+        default: true
 
 permissions:
   contents: read
+
+env:
+  # The campaign driver: swarm-routing/sim-tools at the first commit with
+  # `build --inline` (campaign-image.yml's plan_toml, sim-tools#456), the
+  # routing-bench build commit of swarm-routing/.github's ns3-image.lock
+  # (2026-12-08); a release carrying it replaces the pin.
+  SIM_TOOLS_COMMIT: 5c2e6b93e85863f29c948f7aff0eeae46e32a251
 
 # One release run at a time, none cancelled: a full rerun queues behind the
 # last instead of taking the org's runners from PR CI. `queue: max` keeps up to
@@ -51,6 +72,8 @@ jobs:
   plan:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    outputs:
+      names: ${{ steps.plans.outputs.names }}
     steps:
       - name: Harden the runner (audit egress)
         uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
@@ -93,12 +116,27 @@ jobs:
             done
           fi
       - name: The campaign plans, from suites/global.toml
+        id: plans
         run: |
           args=()
           for f in cell-workflows/*.yml; do args+=(--cell-workflow "$(basename "$f" .yml)=$f"); done
           while read -r r; do [ -n "$r" ] && args+=(--release "$r"); done < releases.txt
           python3 -I tools/release_run.py plan --type "$TYPE" --payload "$(cat payload.json)" --out plans "${args[@]}"
           { echo "### Plans for $TYPE"; echo; for f in plans/*.toml; do echo "- \`$(basename "$f")\`"; done; } >> "$GITHUB_STEP_SUMMARY"
+          echo "names=$(for f in plans/*.toml; do basename "$f" .toml; done | jq -Rcs 'split("\n") | map(select(length > 0))')" >> "$GITHUB_OUTPUT"
+      - name: The campaign driver (swarm-routing/sim-tools, pinned)
+        timeout-minutes: 3
+        run: |
+          git init -q "$RUNNER_TEMP/sim-tools"
+          git -C "$RUNNER_TEMP/sim-tools" fetch -q --depth 1 https://github.com/swarm-routing/sim-tools "$SIM_TOOLS_COMMIT"
+          git -C "$RUNNER_TEMP/sim-tools" checkout -q --detach FETCH_HEAD
+      - name: What each plan would run (the dry run)
+        run: |
+          for f in plans/*.toml; do
+            { echo; echo "#### \`$(basename "$f" .toml)\`"; echo; echo '```'
+              PYTHONPATH="$RUNNER_TEMP/sim-tools/python" python3 -I -m ns3_tool.campaign plan "$f" --work "$RUNNER_TEMP/work" 2>&1
+              echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
+          done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-run-plans
@@ -106,10 +144,95 @@ jobs:
             plans/
             payload.json
           retention-days: 7
-      - name: Dispatch (not wired yet, #24)
+
+  run:
+    needs: plan
+    if: github.event_name == 'repository_dispatch' || inputs.dry_run == false
+    runs-on: ubuntu-latest
+    # A hosted job stops at 360 minutes; one protocol's cells take about an
+    # hour at the plan's cap (the precedent run, 2026-12-02-global-ara-v0-5-0).
+    timeout-minutes: 350
+    strategy:
+      # One plan at a time, the next after the last: a full rerun never takes
+      # more of sim-tools' runners than one plan's cap.
+      max-parallel: 1
+      fail-fast: false
+      matrix:
+        name: ${{ fromJSON(needs.plan.outputs.names) }}
+    steps:
+      - name: Harden the runner (audit egress)
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        timeout-minutes: 2  # its download and start take seconds (swarm-routing/.github#164)
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0  # validate_run.py reads the pinned suite with git show
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-run-plans
+      - name: The campaign driver (swarm-routing/sim-tools, pinned)
+        timeout-minutes: 3
         run: |
-          {
-            echo
-            echo "Dispatch is not wired yet (#24): it needs sim-tools' campaign-image.yml to take a"
-            echo "handed plan and an org App token. Dispatch these plans by hand (README \"Adding a run\")."
-          } >> "$GITHUB_STEP_SUMMARY"
+          git init -q "$RUNNER_TEMP/sim-tools"
+          git -C "$RUNNER_TEMP/sim-tools" fetch -q --depth 1 https://github.com/swarm-routing/sim-tools "$SIM_TOOLS_COMMIT"
+          git -C "$RUNNER_TEMP/sim-tools" checkout -q --detach FETCH_HEAD
+      - name: Bot token
+        id: bot
+        timeout-minutes: 2
+        uses: swarm-routing/.github/.github/actions/bot-token@01ca90d7cb417b3a5806859f11ad54c5f6391024 # main@2026-12-06
+        with:
+          app-id: ${{ secrets.BOT_APP_ID }}
+          private-key: ${{ secrets.BOT_APP_PRIVATE_KEY }}
+          fallback-token: ${{ secrets.ORG_BOT_TOKEN }}
+      - name: Build, dispatch, wait, collect
+        env:
+          GH_TOKEN: ${{ steps.bot.outputs.token }}
+          NAME: ${{ matrix.name }}
+        run: |
+          [ -n "$GH_TOKEN" ] || { echo "::error::no bot token (BOT_APP_ID/BOT_APP_PRIVATE_KEY or ORG_BOT_TOKEN)"; exit 1; }
+          campaign() { PYTHONPATH="$RUNNER_TEMP/sim-tools/python" python3 -I -m ns3_tool.campaign "$@" --work "$RUNNER_TEMP/work/$NAME"; }
+          plan="plans/$NAME.toml"
+          campaign build "$plan" --inline
+          campaign dispatch "$plan" --wait
+          while campaign status "$plan" --brief 2>/dev/null | grep -Eq $'\t(queued|in_progress|waiting|pending|requested)$'; do sleep 300; done
+          campaign collect "$plan" --out runs
+      - name: Record and validate the run
+        env:
+          NAME: ${{ matrix.name }}
+        run: |
+          dir=$(ls -d runs/*-"$NAME")
+          python3 -I tools/release_run.py record "$dir" \
+            --suite-url "https://github.com/${GITHUB_REPOSITORY}/blob/${GITHUB_SHA}/suites/global.toml"
+          python3 -I tools/validate_run.py check "$dir"
+          echo "DIR=$dir" >> "$GITHUB_ENV"
+      - name: The verdict, the index and the overview (the pinned reader)
+        timeout-minutes: 5
+        run: |
+          make reader
+          python3 -I tools/verdicts.py write --ns3-tools "$HOME/.cache/swarm-routing/sim-tools-reader/python"
+          python3 -I tools/overview.py write
+      - name: Open the run's PR
+        env:
+          GH_TOKEN: ${{ steps.bot.outputs.token }}
+          NAME: ${{ matrix.name }}
+        run: |
+          run=$(basename "$DIR")
+          branch="bot/release-run-$NAME"
+          git switch -q -c "$branch"
+          git add -- "$DIR" verdicts OVERVIEW.md
+          git -c user.name='swarm-routing-bot[bot]' \
+              -c user.email='354735861+swarm-routing-bot[bot]@users.noreply.github.com' \
+              commit -q -m "feat(runs): record the release run $run"
+          git push -q "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "HEAD:refs/heads/$branch"
+          trigger=$(jq -r '.notes | split("\n") | map(select(startswith("trigger: "))) | .[0]' "$DIR/manifest.json")
+          body=$(printf '%s\n\n%s\n\n%s\n' \
+            "The release run \`$run\`, recorded by [release-run.yml](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}) (#24)." \
+            "$trigger" \
+            "Its manifest pins the suite at ${GITHUB_SHA}; validate_run.py check passed on the runner.")
+          gh api "repos/${GITHUB_REPOSITORY}/pulls" -f title="feat(runs): record the release run $run" \
+            -f head="$branch" -f base=main -f body="$body" --jq .html_url | tee -a "$GITHUB_STEP_SUMMARY"

@@ -12,6 +12,13 @@
                                           the trigger runs into DIR/<name>.toml,
                                           and print each path
   release_run.py admitted [--suite FILE]  every admitted protocol: <arm> TAB <repo>
+  release_run.py record RUN_DIR --suite-url URL
+                                          turn the run directory `ns3-campaign
+                                          collect` wrote from a plan of this tool
+                                          into a release run: its preregistration
+                                          the suite pinned at the commit that
+                                          planned it, the plan's trigger in its
+                                          notes (idempotent)
   release_run.py --self-test
 
 Trigger types and their payloads (repository_dispatch client_payload):
@@ -36,10 +43,12 @@ one `name=owner/repo@<40 hex>[:subdir]` per line. A protocol without one fails.
 
 The plan is swarm-routing/sim-tools' ns3-campaign format: name
 <trigger>-<arm>-<subject> (the run directory <date>-<name>), the suite's base
-tag, arms [<protocol>, <reference>], seeds, the protocol's module first (it
-names the campaign image), then its dependencies, one cell per family with the
-family's parameters as flags. Its header records the trigger, which the run's
-manifest carries in `notes`. Stdlib only; reads no network.
+pinned by digest (`<ver>-optimized@sha256:...`, so the image is built FROM it
+and a moved tag stops the build), arms [<protocol>, <reference>], seeds, the
+protocol's module first (it names the campaign image), then its dependencies,
+one cell per family with the family's parameters as flags. Its header records
+the trigger, which `record` copies into the run's manifest `notes` as a
+`trigger: ...` line (the overview reads it). Stdlib only; reads no network.
 """
 
 import argparse
@@ -67,6 +76,12 @@ MODULE = re.compile(
 )
 RELEASE = re.compile(r"^([A-Za-z][A-Za-z0-9_-]*)=(v[^@\s]+)@([0-9a-f]{40})$")
 HARNESS_DEP = "routing-bench"
+# tools/validate_run.py SUITE_URL: the suite file at a commit of this repository.
+SUITE_URL = re.compile(
+    r"^https://github\.com/swarm-routing/benchmarks/blob/[0-9a-f]{40}/"
+    r"suites/[a-z0-9][a-z0-9._-]*\.toml$"
+)
+PLAN_FILE = "plan.toml"
 
 
 class Refused(Exception):
@@ -152,7 +167,7 @@ def plan_text(suite, arm, release, deps, name, trigger):
         f"# {arm} {tag} against {suite['reference']}, on {suite['base_image']['ref']}",
         f"#   @{suite['base_image']['digest']}",
         f'name = "{name}"',
-        f'base = "{base[1]}-optimized"',
+        f'base = "{base[1]}-optimized@{suite["base_image"]["digest"]}"',
         f'arms = ["{arm}", "{suite["reference"]}"]',
         f'reference = "{suite["reference"]}"',
         f"seeds = {suite['seeds']}",
@@ -220,6 +235,41 @@ def plans(suite, kind, payload, releases, workflows):
     return out
 
 
+def record(run_dir, suite_url):
+    """Make the run directory `ns3-campaign collect` wrote from one of this
+    tool's plans a release run: the preregistration is the suite at the commit
+    that planned it (validate_run.py then checks the run against that version),
+    the plan stays in the run as `other`, and the notes carry the plan's
+    trigger. Running it again changes nothing (golden rule 5)."""
+    if not SUITE_URL.match(suite_url):
+        raise Refused(f"--suite-url {suite_url} is not suites/<name>.toml at a 40-hex commit")
+    path = os.path.join(run_dir, "manifest.json")
+    with open(path, encoding="utf-8") as f:
+        m = json.load(f)
+    with open(os.path.join(run_dir, PLAN_FILE), encoding="utf-8") as f:
+        head = [ln for ln in f.read().splitlines() if ln.startswith("# trigger: ")]
+    if len(head) != 1:
+        raise Refused(f"{PLAN_FILE}: no single `# trigger:` line (not a release_run.py plan)")
+    trigger = head[0][len("# trigger: ") :]
+    pre = m.get("preregistration")
+    if pre not in ({"path": PLAN_FILE}, {"url": suite_url}):
+        raise Refused(f"preregistration {pre} is neither {PLAN_FILE} nor {suite_url}")
+    plan = [e for e in m.get("files", []) if e.get("path") == PLAN_FILE]
+    if len(plan) != 1:
+        raise Refused(f"files: {PLAN_FILE} is not listed once")
+    plan[0]["kind"] = "other"
+    m["preregistration"] = {"url": suite_url}
+    m["notes"] = (
+        "A release run (swarm-routing/benchmarks#24): plan.toml is the campaign plan "
+        "tools/release_run.py generated from the suite the preregistration pins.\n"
+        f"trigger: {trigger}"
+    )
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(m, f, indent=2)
+        f.write("\n")
+    return trigger
+
+
 def _pairs(items, what):
     out = {}
     for item in items or []:
@@ -248,6 +298,9 @@ def main(argv=None):
     pn.add_argument(
         "--cell-workflow", action="append", help="ARM=FILE, the protocol's cell workflow"
     )
+    rc = sub.add_parser("record")
+    rc.add_argument("run_dir")
+    rc.add_argument("--suite-url", required=True, help="the suite file at the planning commit")
     args = p.parse_args(argv)
     if args.self_test:
         return self_test()
@@ -284,6 +337,9 @@ def main(argv=None):
                 with open(path, "w", encoding="utf-8") as f:
                     f.write(text)
                 print(path)
+            return 0
+        if args.cmd == "record":
+            print(f"{args.run_dir}\ttrigger: {record(args.run_dir, args.suite_url)}")
             return 0
     except (Refused, ValueError, OSError, tomllib.TOMLDecodeError) as e:
         print(f"release_run: {e}", file=sys.stderr)
@@ -384,7 +440,7 @@ def self_test():
     expect("protocol plan names", list(got), ["protocol-release-ara-v0-5-0"])
     plan = tomllib.loads(got["protocol-release-ara-v0-5-0"])
     expect("plan arms", plan["arms"], ["ara", "aodv"])
-    expect("plan base", plan["base"], "3.48-optimized")
+    expect("plan base", plan["base"], f"3.48-optimized@{suite['base_image']['digest']}")
     expect("plan seeds", (plan["seeds"], plan["first_seed"]), (20, 1))
     expect("plan modules", plan["modules"], [f"ara=swarm-routing/ARA@{_ARA}:ns3", _CORE, _BENCH])
     expect("plan grid-rwp", plan["cells"]["grid-rwp"]["args"], _ARGS.format(30))
@@ -476,6 +532,56 @@ def self_test():
         with contextlib.redirect_stdout(io.StringIO()) as buf:
             main(["admitted"])
         expect("cli admitted", buf.getvalue().splitlines()[-1], "ara\tswarm-routing/ARA")
+
+    # record: what `ns3-campaign collect` writes, made a release run.
+    url = f"https://github.com/swarm-routing/benchmarks/blob/{_ARA}/suites/global.toml"
+    text = plans(suite, "protocol-release", pr, {}, {"ara": _WORKFLOW})[
+        "protocol-release-ara-v0-5-0"
+    ]
+    with tempfile.TemporaryDirectory() as run:
+        with open(os.path.join(run, PLAN_FILE), "w", encoding="utf-8") as f:
+            f.write(text)
+        collected = {
+            "schema_version": 1,
+            "preregistration": {"path": PLAN_FILE},
+            "files": [
+                {"path": "cells/grid-rwp.txt", "kind": "cell", "sha256": "0" * 64},
+                {"path": PLAN_FILE, "kind": "preregistration", "sha256": "1" * 64},
+            ],
+        }
+        mpath = os.path.join(run, "manifest.json")
+
+        def collect(m=collected):
+            with open(mpath, "w", encoding="utf-8") as f:
+                json.dump(m, f)
+
+        collect()
+        got = record(run, url)
+        expect("record trigger", got.startswith("protocol-release commit="), True)
+        with open(mpath, encoding="utf-8") as f:
+            once = f.read()
+        m = json.loads(once)
+        expect("record preregistration", m["preregistration"], {"url": url})
+        expect("record plan kind", m["files"][1], {**collected["files"][1], "kind": "other"})
+        expect("record notes trigger", m["notes"].splitlines()[-1], f"trigger: {got}")
+        record(run, url)
+        with open(mpath, encoding="utf-8") as f:
+            expect("record is idempotent", f.read(), once)
+        refused("record bad url", lambda: record(run, url.replace("blob/", "tree/")), "is not")
+        refused(
+            "record other suite pin",
+            lambda: record(run, url.replace(_ARA, "f" * 40)),
+            "is neither",
+        )
+        collect({**collected, "preregistration": {"url": "https://github.com/x/issues/1"}})
+        refused("record other plan", lambda: record(run, url), "is neither")
+        collect({**collected, "files": collected["files"][:1]})
+        refused("record unlisted plan", lambda: record(run, url), "not listed once")
+        collect()
+        with open(os.path.join(run, PLAN_FILE), "w", encoding="utf-8") as f:
+            f.write('name = "x"\n')
+        refused("record hand plan", lambda: record(run, url), "no single `# trigger:`")
+        expect("cli record refused", main(["record", run, "--suite-url", url]), 1)
 
     for f in failures:
         print(f"FAIL {f}")

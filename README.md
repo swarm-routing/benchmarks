@@ -281,11 +281,42 @@ per protocol from `suites/global.toml`:
   (`routing-bench`) at the tool's commit.
 
 Each protocol's dependencies come from the `dependencies: |` block of its
-`benchmark-cell.yml` at the released commit. The plan's header records the
-trigger, and the run's manifest carries it in `notes`. Runs queue one at a
-time, none cancelled: `queue: max` keeps up to 100 pending. Dispatching the plans and opening the run PR are not wired yet (#24):
-until they are, the workflow uploads the plans and they are dispatched as
-README "Adding a run" says.
+`benchmark-cell.yml` at the released commit. Each plan pins the suite's base
+image by digest. The plan's header records the trigger. Runs queue one at a
+time, none cancelled: `queue: max` keeps up to 100 pending.
+
+The workflow uploads the plans and prints, with `ns3-campaign plan`, every
+cell each would run. A hand dispatch is a dry run by default (`dry_run`) and
+stops there. A `repository_dispatch`, or a hand dispatch with `dry_run`
+off, then records each plan, one plan after another. The job `run` uses
+swarm-routing/sim-tools' `ns3-campaign`, pinned by commit in the workflow, to:
+
+1. build the campaign image from the plan's text (`build --inline`);
+2. dispatch every cell on it by digest, at the plan's cap, and wait for them;
+3. collect `runs/<date>-<trigger>-<arm>-<subject>/`.
+
+Then:
+
+- `tools/release_run.py record` makes the collected directory a release run.
+  Its `preregistration` becomes `suites/global.toml` at the workflow's
+  commit, so the validator checks the run against that suite version.
+  `plan.toml` stays in the run as `other`. The plan's trigger goes into
+  `notes` as a `trigger: ...` line, which the overview shows. Running it
+  again changes nothing.
+- `validate_run.py check` must pass.
+- The verdict, the runs index and the overview are regenerated with the
+  pinned reader.
+- The org bot pushes `bot/release-run-<name>` and opens the run's PR. CI
+  validates that PR like any other.
+
+Each plan opens its own PR, so the PRs of a multi-protocol rerun each
+regenerate `verdicts/` and `OVERVIEW.md`. After the first PR merges, the
+others need `tools/verdicts.py write` and `tools/overview.py write` again.
+
+A protocol staged by an `install` command (AntHocNet) cannot be built from a
+plan's text: sim-tools' `build --inline` refuses an `[install]` table. Its
+release run fails at `build` until it gets a build-mode `dependencies: |`
+block, or until sim-tools stages an inline plan.
 
 ## Corrections
 
