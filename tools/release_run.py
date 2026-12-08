@@ -251,7 +251,10 @@ def record(run_dir, suite_url, runs_root=RUNS_DIR):
     name = os.path.basename(os.path.normpath(run_dir))
     if not RUN_NAME.match(name):
         raise Refused(f"{run_dir}: not a run directory, <date>-<campaign>")
-    run_dir = os.path.join(os.path.realpath(runs_root), name)
+    root = os.path.realpath(runs_root)
+    run_dir = os.path.realpath(os.path.join(root, name))
+    if os.path.dirname(run_dir) != root:
+        raise Refused(f"{run_dir}: not directly under {root}")
     path = os.path.join(run_dir, "manifest.json")
     with open(path, encoding="utf-8") as f:
         m = json.load(f)
@@ -308,8 +311,7 @@ def main(argv=None):
         "--cell-workflow", action="append", help="ARM=FILE, the protocol's cell workflow"
     )
     rc = sub.add_parser("record")
-    rc.add_argument("run_dir", help="runs/<date>-<campaign> (its name, under --runs)")
-    rc.add_argument("--runs", default=RUNS_DIR, help="the runs directory (default: runs/)")
+    rc.add_argument("run_dir", help="runs/<date>-<campaign> (only its name is read)")
     rc.add_argument("--suite-url", required=True, help="the suite file at the planning commit")
     args = p.parse_args(argv)
     if args.self_test:
@@ -349,7 +351,7 @@ def main(argv=None):
                 print(path)
             return 0
         if args.cmd == "record":
-            print(f"{args.run_dir}\ttrigger: {record(args.run_dir, args.suite_url, args.runs)}")
+            print(f"{args.run_dir}\ttrigger: {record(args.run_dir, args.suite_url)}")
             return 0
     except (Refused, ValueError, OSError, tomllib.TOMLDecodeError) as e:
         print(f"release_run: {e}", file=sys.stderr)
@@ -595,7 +597,7 @@ def self_test():
         with open(os.path.join(run, PLAN_FILE), "w", encoding="utf-8") as f:
             f.write('name = "x"\n')
         refused("record hand plan", lambda: record(run, url, runs), "no single `# trigger:`")
-        expect("cli record refused", main(["record", run, "--suite-url", url, "--runs", runs]), 1)
+        expect("cli record refused", main(["record", "runs/x", "--suite-url", url]), 1)
         refused("record outside runs/", lambda: record(runs, url, runs), "not a run directory")
         refused("record a traversal", lambda: record(f"{run}/..", url, runs), "not a run directory")
 
