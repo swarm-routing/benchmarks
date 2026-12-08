@@ -33,9 +33,17 @@ budget_minutes = 1182
 first_seed = 1
 seeds = 20
 
+# The org's shared pin (maintainer decision 2026-12-08, swarm-routing/.github
+# #1197; swarm-routing/.github's ns3-image.lock): ns-3.49 optimized, by its
+# immutable tag and digest, read from the registry. ns-3.49's AODV livelock
+# (AntHocNet#843) is handled by the NS3-001 guard in routing-bench, which every
+# admitted protocol's cell workflow builds (sim-tools 5c2e6b9; AntHocNet through
+# its ns3-tools.lock at sim-tools v1.2.0); the suite adds no guard of its own.
+# Runs recorded on 3.48 keep their record; they count as release results after
+# one confirmation run on this pin (the cross-image rule).
 [base_image]
-ref = "ghcr.io/swarm-routing/ns3-dev:3.48-optimized-fb7596b"
-digest = "sha256:5585a93c5cea1980592539e2d26a4e111e0ff4b0cc63b3dfd6ea5de459d80d3f"
+ref = "ghcr.io/swarm-routing/ns3-dev:3.49-optimized-9d86ec5"
+digest = "sha256:adf4c856ebf6942ebf3006d1cc12e911ef36257f2cfd96492d8a7b44eeb79b6b"
 
 [admitted.anthocnet]
 repo = "swarm-routing/AntHocNet"

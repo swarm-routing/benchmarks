@@ -118,8 +118,11 @@ every admitted protocol on every family against the same stock arms. It
 starts with the first recorded run's setup:
 
 - the families `grid-rwp` and `static-mesh`, on seeds 1–20;
-- AODV as the reference and OLSR as a stock arm, on ns3-dev 3.48-optimized by
-  digest (ns-3.49's AODV livelocks, AntHocNet#843);
+- AODV as the reference and OLSR as a stock arm, on the org's shared pin:
+  ns3-dev `3.49-optimized-9d86ec5` by digest (maintainer decision 2026-12-08,
+  swarm-routing/.github#1197). ns-3.49's AODV livelock (AntHocNet#843) is
+  handled by the NS3-001 guard in routing-bench, which every admitted
+  protocol's cell workflow builds;
 - AntHocNet and ARA admitted;
 - every trigger.
 

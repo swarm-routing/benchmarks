@@ -526,7 +526,7 @@ def self_test():
     plan = tomllib.loads(got["protocol-release-ara-v0-5-0"])
     expect("plan arms", plan["arms"], ["ara", "aodv", *suite["stock"]])
     expect("plan budget", plan["budget_minutes"], suite["budget_minutes"])
-    expect("plan base", plan["base"], f"3.48-optimized@{suite['base_image']['digest']}")
+    expect("plan base", plan["base"], f"3.49-optimized@{suite['base_image']['digest']}")
     expect("plan seeds", (plan["seeds"], plan["first_seed"]), (20, 1))
     expect("plan modules", plan["modules"], [f"ara=swarm-routing/ARA@{_ARA}:ns3", _CORE, _BENCH])
     expect("plan grid-rwp", plan["cells"]["grid-rwp"]["args"], _ARGS.format(30))
@@ -556,7 +556,7 @@ def self_test():
     expect(
         "ns3 plans",
         sorted(got),
-        sorted(f"ns3-release-{a}-3-48-optimized-fb7596b" for a in suite["admitted"]),
+        sorted(f"ns3-release-{a}-3-49-optimized-9d86ec5" for a in suite["admitted"]),
     )
     refused(
         "ns3 not the suite's",
@@ -589,7 +589,7 @@ def self_test():
     expect(
         "ns3 plans only its suites",
         sorted(got),
-        sorted(f"ns3-release-{a}-3-48-optimized-fb7596b" for a in suite["admitted"]),
+        sorted(f"ns3-release-{a}-3-49-optimized-9d86ec5" for a in suite["admitted"]),
     )
     refused(
         "no suite admits it",
