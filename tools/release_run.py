@@ -1,34 +1,38 @@
 #!/usr/bin/env python3
 # Copyright (c) 2026 Daniel Joppi (https://github.com/swarm-routing)
 # SPDX-License-Identifier: MIT OR GPL-2.0-only
-"""The campaign plans a release trigger runs, generated from a suite (#24, ADR-0002).
+"""The campaign plans a release trigger runs, generated from the suites (#24, #23, ADR-0002).
 
   release_run.py payload TYPE JSON       validate one trigger's payload; prints it
                                           normalized (one line of JSON)
   release_run.py plan --type TYPE --payload JSON --out DIR
-                     [--suite suites/global.toml]
+                     [--suite FILE ...]
                      [--release ARM=TAG@COMMIT ...] [--cell-workflow ARM=FILE ...]
-                                          write one ns3-campaign plan per protocol
-                                          the trigger runs into DIR/<name>.toml,
-                                          and print each path
-  release_run.py admitted [--suite FILE]  every admitted protocol: <arm> TAB <repo>
-  release_run.py record RUN_DIR --suite-url URL
+                                          write one ns3-campaign plan per suite and
+                                          protocol the trigger runs into
+                                          DIR/<name>.toml, and print each path
+  release_run.py admitted [--suite FILE ...]
+                                          every protocol a suite admits: <arm> TAB <repo>
+  release_run.py record RUN_DIR --commit SHA
                                           turn the run directory `ns3-campaign
                                           collect` wrote from a plan of this tool
                                           into a release run: its preregistration
-                                          the suite pinned at the commit that
+                                          the plan's suite at SHA, the commit that
                                           planned it, the plan's trigger in its
                                           notes (idempotent)
   release_run.py --self-test
 
+The suites are every suites/<name>.toml (or each --suite); a trigger plans
+every suite whose `triggers` names it (#23).
+
 Trigger types and their payloads (repository_dispatch client_payload):
   protocol-release  {"repository": "owner/repo", "tag": "vX.Y.Z", "commit": <40 hex>}
-                    runs the suite's cells for that protocol, which the suite
-                    must admit (its `repo`);
+                    runs each suite's cells for that protocol, in every suite
+                    that admits it (its `repo`); none admitting it is refused;
   ns3-release       {"ref": "ghcr.io/swarm-routing/ns3-dev:<ver>-optimized-<sha7>",
                      "digest": "sha256:<64 hex>"}
   tool-release      {"repository": "owner/repo", "tag": "vX.Y.Z", "commit": <40 hex>}
-                    both rerun the suite for every admitted protocol at its latest
+                    both rerun each suite for every protocol it admits at its latest
                     release, given as --release ARM=TAG@COMMIT (the workflow
                     resolves them). An ns-3 release runs only once the suite's
                     base_image names it: the suite is bumped by its own PR first,
@@ -42,12 +46,14 @@ cell workflow at the released commit (--cell-workflow ARM=FILE): the
 one `name=owner/repo@<40 hex>[:subdir]` per line. A protocol without one fails.
 
 The plan is swarm-routing/sim-tools' ns3-campaign format: name
-<trigger>-<arm>-<subject> (the run directory <date>-<name>), the suite's base
-pinned by digest (`<ver>-optimized@sha256:...`, so the image is built FROM it
-and a moved tag stops the build), arms [<protocol>, <reference>], seeds, the
+[<suite>-]<trigger>-<arm>-<subject> (no prefix for the global suite; the run
+directory <date>-<name>), the suite's base pinned by digest
+(`<ver>-optimized@sha256:...`, so the image is built FROM it and a moved tag
+stops the build), arms [<protocol>, <reference>, <stock arms>...], seeds, the
+suite's budget_minutes (ns3-campaign dispatch refuses a larger estimate), the
 protocol's module first (it names the campaign image), then its dependencies,
 one cell per family with the family's parameters as flags. Its header records
-the trigger, which `record` copies into the run's manifest `notes` as a
+the suite and the trigger, which `record` copies into the run's manifest `notes` as a
 `trigger: ...` line (the overview reads it). Stdlib only; reads no network.
 """
 
@@ -62,7 +68,8 @@ import tempfile
 import tomllib
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-GLOBAL_SUITE = os.path.join(REPO, "suites", "global.toml")
+SUITES_DIR = os.path.join(REPO, "suites")
+GLOBAL_SUITE = os.path.join(SUITES_DIR, "global.toml")
 TYPES = ("protocol-release", "ns3-release", "tool-release")
 REPOSITORY = re.compile(r"^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$")
 TAG = re.compile(r"^v[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?$")
@@ -163,15 +170,19 @@ def plan_text(suite, arm, release, deps, name, trigger):
     tag, commit = release
     lines = [
         f"# Generated by tools/release_run.py from suites/{suite['name']}.toml (#24).",
+        f"# suite: {suite['name']}",
         f"# trigger: {trigger}",
         f"# {arm} {tag} against {suite['reference']}, on {suite['base_image']['ref']}",
         f"#   @{suite['base_image']['digest']}",
         f'name = "{name}"',
         f'base = "{base[1]}-optimized@{suite["base_image"]["digest"]}"',
-        f'arms = ["{arm}", "{suite["reference"]}"]',
+        "arms = ["
+        + ", ".join(f'"{a}"' for a in [arm, suite["reference"], *suite.get("stock", [])])
+        + "]",
         f'reference = "{suite["reference"]}"',
         f"seeds = {suite['seeds']}",
         f"first_seed = {suite['first_seed']}",
+        *([f"budget_minutes = {suite['budget_minutes']}"] if "budget_minutes" in suite else []),
         "modules = [",
         f'  "{_spec(arm, entry["repo"], commit, entry.get("subdir", ""))}",',
     ]
@@ -230,27 +241,91 @@ def plans(suite, kind, payload, releases, workflows):
                 raise Refused(f"{arm}'s cell workflow has no {HARNESS_DEP} dependency")
             hits[0].update(repo=payload["repository"], commit=payload["commit"])
         trigger = f"{kind} " + " ".join(f"{k}={payload[k]}" for k in sorted(payload))
-        name = _slug(f"{kind}-{arm}-{subject}")
+        prefix = "" if suite["name"] == "global" else f"{suite['name']}-"
+        name = _slug(f"{prefix}{kind}-{arm}-{subject}")
         out[name] = plan_text(suite, arm, release, deps, name, trigger)
     return out
 
 
-def record(run_dir, suite_url):
+def all_plans(suites, kind, payload, releases, workflows):
+    """{name: text} over every suite whose `triggers` names `kind` (#23): a
+    protocol release plans each suite that admits the protocol, an ns-3 or tool
+    release every protocol each such suite admits. Refused when none applies."""
+    out = {}
+    for suite in suites:
+        if kind not in suite.get("triggers", []):
+            continue
+        adm = suite["admitted"]
+        if kind == "protocol-release":
+            repo = str(payload.get("repository", "")).lower()
+            if not any(str(e.get("repo", "")).lower() == repo for e in adm.values()):
+                continue
+            got = plans(suite, kind, payload, {}, workflows)
+        else:
+            mine = {a: r for a, r in releases.items() if a in adm}
+            got = plans(suite, kind, payload, mine, workflows)
+        clash = set(got) & set(out)
+        if clash:
+            raise Refused(f"two suites plan {', '.join(sorted(clash))}")
+        out.update(got)
+    if not out:
+        errs = payload_errors(kind, payload)
+        raise Refused("; ".join(errs) or f"no suite runs {kind} for this payload")
+    return out
+
+
+def load_suites(paths):
+    """The suites at `paths`, else every suites/<name>.toml."""
+    if not paths:
+        paths = sorted(
+            os.path.join(SUITES_DIR, f) for f in os.listdir(SUITES_DIR) if f.endswith(".toml")
+        )
+    out = []
+    for path in paths:
+        with open(path, "rb") as f:
+            out.append(tomllib.load(f))
+    return out
+
+
+def admitted(suites):
+    """Every protocol any suite admits: {arm: repo}; one arm, one repo."""
+    out = {}
+    for suite in suites:
+        for arm, entry in suite["admitted"].items():
+            repo = entry.get("repo", "")
+            if out.setdefault(arm, repo).lower() != repo.lower():
+                raise Refused(f"admitted.{arm}: {out[arm]} in one suite, {repo} in another")
+    return out
+
+
+def _header(lines, key):
+    hits = [ln[len(f"# {key}: ") :] for ln in lines if ln.startswith(f"# {key}: ")]
+    if len(hits) != 1:
+        raise Refused(f"{PLAN_FILE}: no single `# {key}:` line (not a release_run.py plan)")
+    return hits[0]
+
+
+def record(run_dir, commit):
     """Make the run directory `ns3-campaign collect` wrote from one of this
-    tool's plans a release run: the preregistration is the suite at the commit
-    that planned it (validate_run.py then checks the run against that version),
-    the plan stays in the run as `other`, and the notes carry the plan's
-    trigger. Running it again changes nothing (golden rule 5)."""
-    if not SUITE_URL.match(suite_url):
-        raise Refused(f"--suite-url {suite_url} is not suites/<name>.toml at a 40-hex commit")
+    tool's plans a release run: the preregistration is the plan's suite (its
+    `# suite:` line) at `commit`, the commit that planned it (validate_run.py
+    then checks the run against that version), the plan stays in the run as
+    `other`, and the notes carry the plan's trigger. Running it again changes
+    nothing (golden rule 5)."""
+    if not COMMIT.match(commit):
+        raise Refused(f"--commit {commit} is not a 40-character commit")
     path = os.path.join(run_dir, "manifest.json")
     with open(path, encoding="utf-8") as f:
         m = json.load(f)
     with open(os.path.join(run_dir, PLAN_FILE), encoding="utf-8") as f:
-        head = [ln for ln in f.read().splitlines() if ln.startswith("# trigger: ")]
-    if len(head) != 1:
-        raise Refused(f"{PLAN_FILE}: no single `# trigger:` line (not a release_run.py plan)")
-    trigger = head[0][len("# trigger: ") :]
+        lines = f.read().splitlines()
+    trigger = _header(lines, "trigger")
+    suite_url = (
+        f"https://github.com/swarm-routing/benchmarks/blob/{commit}/suites/"
+        f"{_header(lines, 'suite')}.toml"
+    )
+    if not SUITE_URL.match(suite_url):
+        raise Refused(f"{suite_url} is not suites/<name>.toml at a commit")
     pre = m.get("preregistration")
     if pre not in ({"path": PLAN_FILE}, {"url": suite_url}):
         raise Refused(f"preregistration {pre} is neither {PLAN_FILE} nor {suite_url}")
@@ -288,19 +363,19 @@ def main(argv=None):
     pl.add_argument("type")
     pl.add_argument("json")
     ad = sub.add_parser("admitted")
-    ad.add_argument("--suite", default=GLOBAL_SUITE)
+    ad.add_argument("--suite", action="append", help="a suite file (default: every suite)")
     pn = sub.add_parser("plan")
     pn.add_argument("--type", required=True)
     pn.add_argument("--payload", required=True)
     pn.add_argument("--out", required=True)
-    pn.add_argument("--suite", default=GLOBAL_SUITE)
+    pn.add_argument("--suite", action="append", help="a suite file (default: every suite)")
     pn.add_argument("--release", action="append", help="ARM=TAG@COMMIT (ns3- and tool-release)")
     pn.add_argument(
         "--cell-workflow", action="append", help="ARM=FILE, the protocol's cell workflow"
     )
     rc = sub.add_parser("record")
     rc.add_argument("run_dir")
-    rc.add_argument("--suite-url", required=True, help="the suite file at the planning commit")
+    rc.add_argument("--commit", required=True, help="the commit of this repo that planned it")
     args = p.parse_args(argv)
     if args.self_test:
         return self_test()
@@ -313,13 +388,11 @@ def main(argv=None):
             print(json.dumps(payload, sort_keys=True))
             return 0
         if args.cmd == "admitted":
-            with open(args.suite, "rb") as f:
-                for arm, entry in tomllib.load(f)["admitted"].items():
-                    print(f"{arm}\t{entry.get('repo', '')}")
+            for arm, repo in sorted(admitted(load_suites(args.suite)).items()):
+                print(f"{arm}\t{repo}")
             return 0
         if args.cmd == "plan":
-            with open(args.suite, "rb") as f:
-                suite = tomllib.load(f)
+            suites = load_suites(args.suite)
             releases = {}
             for arm, value in _pairs(args.release, "--release").items():
                 m = RELEASE.match(f"{arm}={value}")
@@ -330,7 +403,7 @@ def main(argv=None):
             for arm, path in _pairs(args.cell_workflow, "--cell-workflow").items():
                 with open(path, encoding="utf-8") as f:
                     workflows[arm] = f.read()
-            out = plans(suite, args.type, json.loads(args.payload), releases, workflows)
+            out = all_plans(suites, args.type, json.loads(args.payload), releases, workflows)
             os.makedirs(args.out, exist_ok=True)
             for name, text in out.items():
                 path = os.path.join(args.out, f"{name}.toml")
@@ -339,7 +412,7 @@ def main(argv=None):
                 print(path)
             return 0
         if args.cmd == "record":
-            print(f"{args.run_dir}\ttrigger: {record(args.run_dir, args.suite_url)}")
+            print(f"{args.run_dir}\ttrigger: {record(args.run_dir, args.commit)}")
             return 0
     except (Refused, ValueError, OSError, tomllib.TOMLDecodeError) as e:
         print(f"release_run: {e}", file=sys.stderr)
@@ -439,7 +512,8 @@ def self_test():
     got = plans(suite, "protocol-release", pr, {}, {"ara": _WORKFLOW})
     expect("protocol plan names", list(got), ["protocol-release-ara-v0-5-0"])
     plan = tomllib.loads(got["protocol-release-ara-v0-5-0"])
-    expect("plan arms", plan["arms"], ["ara", "aodv"])
+    expect("plan arms", plan["arms"], ["ara", "aodv", *suite["stock"]])
+    expect("plan budget", plan["budget_minutes"], suite["budget_minutes"])
     expect("plan base", plan["base"], f"3.48-optimized@{suite['base_image']['digest']}")
     expect("plan seeds", (plan["seeds"], plan["first_seed"]), (20, 1))
     expect("plan modules", plan["modules"], [f"ara=swarm-routing/ARA@{_ARA}:ns3", _CORE, _BENCH])
@@ -483,6 +557,45 @@ def self_test():
         "no --release for anthocnet",
     )
 
+    # Every suite (#23): a protocol release plans each suite admitting it, an
+    # ns-3 release only the suites whose triggers name it.
+    every_suite = load_suites(None)
+    names = {x["name"] for x in every_suite}
+    expect("suites", {"global", "manet-mobility"} <= names, True)
+    got = all_plans(every_suite, "protocol-release", pr, {}, {"ara": _WORKFLOW})
+    expect(
+        "protocol plans every suite",
+        sorted(got),
+        ["manet-mobility-protocol-release-ara-v0-5-0", "protocol-release-ara-v0-5-0"],
+    )
+    expect(
+        "plan names its suite",
+        "# suite: manet-mobility\n" in got["manet-mobility-protocol-release-ara-v0-5-0"],
+        True,
+    )
+    got = all_plans(every_suite, "ns3-release", ns3, every, flows)
+    expect(
+        "ns3 plans only its suites",
+        sorted(got),
+        sorted(f"ns3-release-{a}-3-48-optimized-fb7596b" for a in suite["admitted"]),
+    )
+    refused(
+        "no suite admits it",
+        lambda: all_plans(
+            every_suite, "protocol-release", {**pr, "repository": "swarm-routing/OLSR"}, {}, {}
+        ),
+        "no suite runs protocol-release",
+    )
+    refused("bad payload, no suite", lambda: all_plans([], "ns3-release", {}, {}, {}), "no digest")
+    refused(
+        "two suites, one plan name",
+        lambda: all_plans([suite, suite], "protocol-release", pr, {}, {"ara": _WORKFLOW}),
+        "two suites plan",
+    )
+    expect("admitted over suites", admitted(every_suite)["ara"], "swarm-routing/ARA")
+    other = {**suite, "admitted": {"ara": {"repo": "x/ARA"}}}
+    refused("one arm, two repos", lambda: admitted([suite, other]), "in another")
+
     tool = {"repository": "swarm-routing/sim-tools", "tag": "v1.3.0", "commit": "a" * 40}
     got = plans(suite, "tool-release", tool, every, flows)
     plan = tomllib.loads(got["tool-release-ara-sim-tools-v1-3-0"])
@@ -506,6 +619,8 @@ def self_test():
                 json.dumps(pr),
                 "--out",
                 out,
+                "--suite",
+                GLOBAL_SUITE,
                 "--cell-workflow",
                 f"ara={wf}",
             ]
@@ -556,7 +671,7 @@ def self_test():
                 json.dump(m, f)
 
         collect()
-        got = record(run, url)
+        got = record(run, _ARA)
         expect("record trigger", got.startswith("protocol-release commit="), True)
         with open(mpath, encoding="utf-8") as f:
             once = f.read()
@@ -564,24 +679,20 @@ def self_test():
         expect("record preregistration", m["preregistration"], {"url": url})
         expect("record plan kind", m["files"][1], {**collected["files"][1], "kind": "other"})
         expect("record notes trigger", m["notes"].splitlines()[-1], f"trigger: {got}")
-        record(run, url)
+        record(run, _ARA)
         with open(mpath, encoding="utf-8") as f:
             expect("record is idempotent", f.read(), once)
-        refused("record bad url", lambda: record(run, url.replace("blob/", "tree/")), "is not")
-        refused(
-            "record other suite pin",
-            lambda: record(run, url.replace(_ARA, "f" * 40)),
-            "is neither",
-        )
+        refused("record short commit", lambda: record(run, _ARA[:7]), "not a 40-character")
+        refused("record other suite pin", lambda: record(run, "f" * 40), "is neither")
         collect({**collected, "preregistration": {"url": "https://github.com/x/issues/1"}})
-        refused("record other plan", lambda: record(run, url), "is neither")
+        refused("record other plan", lambda: record(run, _ARA), "is neither")
         collect({**collected, "files": collected["files"][:1]})
-        refused("record unlisted plan", lambda: record(run, url), "not listed once")
+        refused("record unlisted plan", lambda: record(run, _ARA), "not listed once")
         collect()
         with open(os.path.join(run, PLAN_FILE), "w", encoding="utf-8") as f:
             f.write('name = "x"\n')
-        refused("record hand plan", lambda: record(run, url), "no single `# trigger:`")
-        expect("cli record refused", main(["record", run, "--suite-url", url]), 1)
+        refused("record hand plan", lambda: record(run, _ARA), "no single `# trigger:`")
+        expect("cli record refused", main(["record", run, "--commit", _ARA]), 1)
 
     for f in failures:
         print(f"FAIL {f}")
