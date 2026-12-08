@@ -134,7 +134,7 @@ jobs:
         run: |
           for f in plans/*.toml; do
             { echo; echo "#### \`$(basename "$f" .toml)\`"; echo; echo '```'
-              PYTHONPATH="$RUNNER_TEMP/sim-tools/python" python3 -I -m ns3_tool.campaign plan "$f" --work "$RUNNER_TEMP/work" 2>&1
+              PYTHONPATH="$RUNNER_TEMP/sim-tools/python" python3 -P -m ns3_tool.campaign plan "$f" --work "$RUNNER_TEMP/work" 2>&1
               echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
           done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -181,25 +181,66 @@ jobs:
           git init -q "$RUNNER_TEMP/sim-tools"
           git -C "$RUNNER_TEMP/sim-tools" fetch -q --depth 1 https://github.com/swarm-routing/sim-tools "$SIM_TOOLS_COMMIT"
           git -C "$RUNNER_TEMP/sim-tools" checkout -q --detach FETCH_HEAD
-      - name: Bot token
-        id: bot
+      # ns3-campaign reads GH_TOKEN. An App installation token lasts an hour and
+      # this job may take most of six, so a fresh bot token is minted right
+      # before each write (the image dispatch, the cell dispatches, the push and
+      # the PR), and every wait and read (run states, artifacts of the public
+      # sim-tools) uses the job's own token. `-P`, not `-I`: the driver is
+      # imported from PYTHONPATH, which -I ignores.
+      - name: Bot token (the image)
+        id: bot-image
         timeout-minutes: 2
         uses: swarm-routing/.github/.github/actions/bot-token@01ca90d7cb417b3a5806859f11ad54c5f6391024 # main@2026-12-06
         with:
           app-id: ${{ secrets.BOT_APP_ID }}
           private-key: ${{ secrets.BOT_APP_PRIVATE_KEY }}
           fallback-token: ${{ secrets.ORG_BOT_TOKEN }}
-      - name: Build, dispatch, wait, collect
+      - name: Build the campaign image
         env:
-          GH_TOKEN: ${{ steps.bot.outputs.token }}
+          BOT_TOKEN: ${{ steps.bot-image.outputs.token }}
+          READ_TOKEN: ${{ github.token }}
           NAME: ${{ matrix.name }}
         run: |
-          [ -n "$GH_TOKEN" ] || { echo "::error::no bot token (BOT_APP_ID/BOT_APP_PRIVATE_KEY or ORG_BOT_TOKEN)"; exit 1; }
-          campaign() { PYTHONPATH="$RUNNER_TEMP/sim-tools/python" python3 -I -m ns3_tool.campaign "$@" --work "$RUNNER_TEMP/work/$NAME"; }
+          [ -n "$BOT_TOKEN" ] || { echo "::error::no bot token (BOT_APP_ID/BOT_APP_PRIVATE_KEY or ORG_BOT_TOKEN)"; exit 1; }
+          campaign() { PYTHONPATH="$RUNNER_TEMP/sim-tools/python" python3 -P -m ns3_tool.campaign "$@" --work "$RUNNER_TEMP/work/$NAME"; }
+          # The bot token dispatches the image run and may wait on it; past
+          # 50 minutes `build` is run again on the job's token, which only
+          # waits (state.json holds the run) and reads the image's artifact.
+          rc=0; GH_TOKEN="$BOT_TOKEN" timeout 50m bash -c "$(declare -f campaign); campaign build plans/$NAME.toml --inline" || rc=$?
+          if [ "$rc" = 124 ]; then GH_TOKEN="$READ_TOKEN" campaign build "plans/$NAME.toml" --inline
+          elif [ "$rc" != 0 ]; then exit "$rc"; fi
+      - name: Bot token (the cells)
+        id: bot-cells
+        timeout-minutes: 2
+        uses: swarm-routing/.github/.github/actions/bot-token@01ca90d7cb417b3a5806859f11ad54c5f6391024 # main@2026-12-06
+        with:
+          app-id: ${{ secrets.BOT_APP_ID }}
+          private-key: ${{ secrets.BOT_APP_PRIVATE_KEY }}
+          fallback-token: ${{ secrets.ORG_BOT_TOKEN }}
+      - name: Dispatch the cells, wait for them, collect
+        env:
+          BOT_TOKEN: ${{ steps.bot-cells.outputs.token }}
+          GH_TOKEN: ${{ github.token }}
+          NAME: ${{ matrix.name }}
+        run: |
+          campaign() { PYTHONPATH="$RUNNER_TEMP/sim-tools/python" python3 -P -m ns3_tool.campaign "$@" --work "$RUNNER_TEMP/work/$NAME"; }
           plan="plans/$NAME.toml"
-          campaign build "$plan" --inline
-          campaign dispatch "$plan" --wait
-          while campaign status "$plan" --brief 2>/dev/null | grep -Eq $'\t(queued|in_progress|waiting|pending|requested)$'; do sleep 300; done
+          # A plan's jobs fit under its cap (2 to 4 against 12), so dispatch
+          # sends them all at once, well inside the token's hour.
+          GH_TOKEN="$BOT_TOKEN" campaign dispatch "$plan" --wait
+          # Wait until a status read succeeds and shows no cell still active;
+          # a failed read is retried, 10 in a row fail the job.
+          fails=0
+          while :; do
+            if out=$(campaign status "$plan" --brief 2>/dev/null); then
+              fails=0
+              grep -Eq $'\t(queued|in_progress|waiting|pending|requested)$' <<< "$out" || break
+            else
+              fails=$((fails + 1))
+              [ "$fails" -lt 10 ] || { echo "::error::ns3-campaign status failed $fails times in a row"; exit 1; }
+            fi
+            sleep 300
+          done
           campaign collect "$plan" --out runs
       - name: Record and validate the run
         env:
@@ -216,19 +257,49 @@ jobs:
           make reader
           python3 -I tools/verdicts.py write --ns3-tools "$HOME/.cache/swarm-routing/sim-tools-reader/python"
           python3 -I tools/overview.py write
+      - name: Bot token (the PR)
+        id: bot-pr
+        timeout-minutes: 2
+        uses: swarm-routing/.github/.github/actions/bot-token@01ca90d7cb417b3a5806859f11ad54c5f6391024 # main@2026-12-06
+        with:
+          app-id: ${{ secrets.BOT_APP_ID }}
+          private-key: ${{ secrets.BOT_APP_PRIVATE_KEY }}
+          fallback-token: ${{ secrets.ORG_BOT_TOKEN }}
       - name: Open the run's PR
         env:
-          GH_TOKEN: ${{ steps.bot.outputs.token }}
+          GH_TOKEN: ${{ steps.bot-pr.outputs.token }}
           NAME: ${{ matrix.name }}
         run: |
           run=$(basename "$DIR")
           branch="bot/release-run-$NAME"
-          git switch -q -c "$branch"
+          remote="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          # A retry finds the branch an earlier attempt pushed: build on it, so
+          # the push stays a fast-forward, and push only what changed.
+          if git fetch -q "$remote" "refs/heads/$branch" 2>/dev/null; then
+            keep="$RUNNER_TEMP/publish"
+            mkdir -p "$keep/run"
+            rsync -a "$DIR/" "$keep/run/"
+            rsync -a verdicts OVERVIEW.md "$keep/"
+            git clean -fdq -- runs
+            git checkout -q -- verdicts OVERVIEW.md
+            git switch -q -c "$branch" FETCH_HEAD
+            mkdir -p "$DIR"
+            rsync -a --delete "$keep/run/" "$DIR/"
+            rsync -a --delete "$keep/verdicts/" verdicts/
+            rsync -a "$keep/OVERVIEW.md" OVERVIEW.md
+          else
+            git switch -q -c "$branch"
+          fi
           git add -- "$DIR" verdicts OVERVIEW.md
-          git -c user.name='swarm-routing-bot[bot]' \
-              -c user.email='354735861+swarm-routing-bot[bot]@users.noreply.github.com' \
-              commit -q -m "feat(runs): record the release run $run"
-          git push -q "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "HEAD:refs/heads/$branch"
+          if ! git diff --cached --quiet; then
+            git -c user.name='swarm-routing-bot[bot]' \
+                -c user.email='354735861+swarm-routing-bot[bot]@users.noreply.github.com' \
+                commit -q -m "feat(runs): record the release run $run"
+            git push -q "$remote" "HEAD:refs/heads/$branch"
+          fi
+          owner=${GITHUB_REPOSITORY%%/*}
+          open=$(gh api "repos/${GITHUB_REPOSITORY}/pulls?state=open&head=${owner}:${branch}" --jq '.[0].html_url // empty')
+          if [ -n "$open" ]; then echo "$open (already open)" | tee -a "$GITHUB_STEP_SUMMARY"; exit 0; fi
           trigger=$(jq -r '.notes | split("\n") | map(select(startswith("trigger: "))) | .[0]' "$DIR/manifest.json")
           body=$(printf '%s\n\n%s\n\n%s\n' \
             "The release run \`$run\`, recorded by [release-run.yml](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}) (#24)." \
