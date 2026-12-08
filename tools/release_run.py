@@ -82,6 +82,9 @@ SUITE_URL = re.compile(
     r"suites/[a-z0-9][a-z0-9._-]*\.toml$"
 )
 PLAN_FILE = "plan.toml"
+RUNS_DIR = os.path.join(REPO, "runs")
+# A run directory's name, <date>-<campaign> (validate_run.py's RUN_DIR).
+RUN_NAME = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}-[a-z0-9][a-z0-9._-]*$")
 
 
 class Refused(Exception):
@@ -235,14 +238,20 @@ def plans(suite, kind, payload, releases, workflows):
     return out
 
 
-def record(run_dir, suite_url):
+def record(run_dir, suite_url, runs_root=RUNS_DIR):
     """Make the run directory `ns3-campaign collect` wrote from one of this
     tool's plans a release run: the preregistration is the suite at the commit
     that planned it (validate_run.py then checks the run against that version),
     the plan stays in the run as `other`, and the notes carry the plan's
-    trigger. Running it again changes nothing (golden rule 5)."""
+    trigger. Running it again changes nothing (golden rule 5). Only a run
+    directory directly under `runs_root` (runs/) is written: the path is
+    rebuilt from its checked name, never taken as given."""
     if not SUITE_URL.match(suite_url):
         raise Refused(f"--suite-url {suite_url} is not suites/<name>.toml at a 40-hex commit")
+    name = os.path.basename(os.path.normpath(run_dir))
+    if not RUN_NAME.match(name):
+        raise Refused(f"{run_dir}: not a run directory, <date>-<campaign>")
+    run_dir = os.path.join(os.path.realpath(runs_root), name)
     path = os.path.join(run_dir, "manifest.json")
     with open(path, encoding="utf-8") as f:
         m = json.load(f)
@@ -299,7 +308,8 @@ def main(argv=None):
         "--cell-workflow", action="append", help="ARM=FILE, the protocol's cell workflow"
     )
     rc = sub.add_parser("record")
-    rc.add_argument("run_dir")
+    rc.add_argument("run_dir", help="runs/<date>-<campaign> (its name, under --runs)")
+    rc.add_argument("--runs", default=RUNS_DIR, help="the runs directory (default: runs/)")
     rc.add_argument("--suite-url", required=True, help="the suite file at the planning commit")
     args = p.parse_args(argv)
     if args.self_test:
@@ -339,7 +349,7 @@ def main(argv=None):
                 print(path)
             return 0
         if args.cmd == "record":
-            print(f"{args.run_dir}\ttrigger: {record(args.run_dir, args.suite_url)}")
+            print(f"{args.run_dir}\ttrigger: {record(args.run_dir, args.suite_url, args.runs)}")
             return 0
     except (Refused, ValueError, OSError, tomllib.TOMLDecodeError) as e:
         print(f"release_run: {e}", file=sys.stderr)
@@ -538,7 +548,9 @@ def self_test():
     text = plans(suite, "protocol-release", pr, {}, {"ara": _WORKFLOW})[
         "protocol-release-ara-v0-5-0"
     ]
-    with tempfile.TemporaryDirectory() as run:
+    with tempfile.TemporaryDirectory() as runs:
+        run = os.path.join(runs, "2026-12-02-protocol-release-ara-v0-5-0")
+        os.mkdir(run)
         with open(os.path.join(run, PLAN_FILE), "w", encoding="utf-8") as f:
             f.write(text)
         collected = {
@@ -556,7 +568,7 @@ def self_test():
                 json.dump(m, f)
 
         collect()
-        got = record(run, url)
+        got = record(run, url, runs)
         expect("record trigger", got.startswith("protocol-release commit="), True)
         with open(mpath, encoding="utf-8") as f:
             once = f.read()
@@ -564,24 +576,28 @@ def self_test():
         expect("record preregistration", m["preregistration"], {"url": url})
         expect("record plan kind", m["files"][1], {**collected["files"][1], "kind": "other"})
         expect("record notes trigger", m["notes"].splitlines()[-1], f"trigger: {got}")
-        record(run, url)
+        record(run, url, runs)
         with open(mpath, encoding="utf-8") as f:
             expect("record is idempotent", f.read(), once)
-        refused("record bad url", lambda: record(run, url.replace("blob/", "tree/")), "is not")
+        refused(
+            "record bad url", lambda: record(run, url.replace("blob/", "tree/"), runs), "is not"
+        )
         refused(
             "record other suite pin",
-            lambda: record(run, url.replace(_ARA, "f" * 40)),
+            lambda: record(run, url.replace(_ARA, "f" * 40), runs),
             "is neither",
         )
         collect({**collected, "preregistration": {"url": "https://github.com/x/issues/1"}})
-        refused("record other plan", lambda: record(run, url), "is neither")
+        refused("record other plan", lambda: record(run, url, runs), "is neither")
         collect({**collected, "files": collected["files"][:1]})
-        refused("record unlisted plan", lambda: record(run, url), "not listed once")
+        refused("record unlisted plan", lambda: record(run, url, runs), "not listed once")
         collect()
         with open(os.path.join(run, PLAN_FILE), "w", encoding="utf-8") as f:
             f.write('name = "x"\n')
-        refused("record hand plan", lambda: record(run, url), "no single `# trigger:`")
-        expect("cli record refused", main(["record", run, "--suite-url", url]), 1)
+        refused("record hand plan", lambda: record(run, url, runs), "no single `# trigger:`")
+        expect("cli record refused", main(["record", run, "--suite-url", url, "--runs", runs]), 1)
+        refused("record outside runs/", lambda: record(runs, url, runs), "not a run directory")
+        refused("record a traversal", lambda: record(f"{run}/..", url, runs), "not a run directory")
 
     for f in failures:
         print(f"FAIL {f}")
