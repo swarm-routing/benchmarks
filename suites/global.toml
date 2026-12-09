@@ -21,15 +21,45 @@ name = "global"
 # The stock arm every admitted protocol is paired with.
 reference = "aodv"
 
+# Stock arms (ns-3's own) every scenario also runs, on the same seeds (#23:
+# AntHocNet, AODV and OLSR to start). They are not paired against: the
+# verdicts pair every arm with the reference.
+stock = ["olsr"]
+
+# The release triggers that run this suite (#24): every one of them.
+triggers = ["protocol-release", "ns3-release", "tool-release"]
+
+# Runner-minutes one plan (one protocol, every family and arm) may take:
+# ns3-campaign dispatch refuses a plan it estimates above this (its cost model,
+# from the cells' ##PERF## rows), so a full rerun cannot starve PR CI.
+# Provisional (#23): twice what ns3-campaign plan estimated for ARA v0.5.0's
+# plan of this suite, from the recorded runs' ##PERF## rows (cost.py seed), an
+# arm without samples bounded by the slowest known one: <= 78.8 runner-min.
+budget_minutes = 158
+
 # RngRun first_seed .. first_seed + seeds - 1 (golden rule 6: >= 20).
 first_seed = 1
 seeds = 20
 
-# ns-3.48 by immutable digest: ns-3.49's AODV livelocks (AntHocNet#843), so the
-# AODV reference stays on 3.48 (the precedent run's image).
+# The org's shared pin (maintainer decision 2026-12-08, swarm-routing/.github
+# #1197; swarm-routing/.github's ns3-image.lock): ns-3.49 optimized, by its
+# immutable tag and digest, read from the registry. Runs recorded on 3.48 keep
+# their record; they count as release results after one confirmation run on
+# this pin (the cross-image rule).
 [base_image]
-ref = "ghcr.io/swarm-routing/ns3-dev:3.48-optimized-fb7596b"
-digest = "sha256:5585a93c5cea1980592539e2d26a4e111e0ff4b0cc63b3dfd6ea5de459d80d3f"
+ref = "ghcr.io/swarm-routing/ns3-dev:3.49-optimized-9d86ec5"
+digest = "sha256:adf4c856ebf6942ebf3006d1cc12e911ef36257f2cfd96492d8a7b44eeb79b6b"
+
+# The harness every plan builds: ns3-image.lock's routing-bench
+# (ROUTING_BENCH_REPO at ROUTING_BENCH_BUILD_COMMIT), which carries the NS3-001
+# guard against ns-3.49's AODV livelock (AntHocNet#843). It replaces the
+# routing-bench line of the released protocol's own cell workflow, so a release
+# older than the guard still runs with it; a tool release puts the tool's
+# commit there instead (tools/release_run.py).
+[harness]
+repo = "swarm-routing/sim-tools"
+commit = "5c2e6b93e85863f29c948f7aff0eeae46e32a251"
+subdir = "ns3/routing-bench"
 
 # A protocol is admitted once it clears the three gates (golden rule 6). An
 # anchor that ends in a written infeasibility verdict counts as cleared

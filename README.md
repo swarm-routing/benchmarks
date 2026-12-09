@@ -101,13 +101,45 @@ is a complete example (its digests and commits are made up).
 
 ## Suites
 
-A suite is a plan file, `suites/<name>.toml` (ADR-0002 item 3, #23). The
-**global** suite, [`suites/global.toml`](suites/global.toml), measures every
-admitted protocol on every family against the same reference arm. It starts
-with the first recorded run's setup: the families `grid-rwp` and
-`static-mesh`, seeds 1–20, AODV as the reference on ns3-dev 3.48-optimized by
-digest (ns-3.49's AODV livelocks, AntHocNet#843), and AntHocNet and ARA
-admitted. More families are added one per PR.
+A suite is a plan file, `suites/<name>.toml` (ADR-0002 item 3, #23). Each
+suite pins:
+
+- its families, each with its exact harness parameters;
+- its seeds (20 or more);
+- its arms: the reference, the `stock` arms (ns-3's own protocols) that every
+  scenario also runs, and the admitted protocols;
+- its base image, by immutable tag and digest;
+- `budget_minutes`, the runner-minutes one plan may take. `ns3-campaign
+  dispatch` refuses a plan whose estimated cost is above it;
+- `triggers`, the release triggers that run it (README "Release runs");
+- `harness`, the routing-bench repository, commit and subdir every plan
+  builds: `ns3-image.lock`'s. It replaces the released protocol's own
+  routing-bench line, so a release older than the lock's harness still runs
+  with it (a tool release puts the tool's commit there instead).
+
+The **global** suite, [`suites/global.toml`](suites/global.toml), measures
+every admitted protocol on every family against the same stock arms. It
+starts with the first recorded run's setup:
+
+- the families `grid-rwp` and `static-mesh`, on seeds 1–20;
+- AODV as the reference and OLSR as a stock arm, on the org's shared pin:
+  ns3-dev `3.49-optimized-9d86ec5` by digest (maintainer decision 2026-12-08,
+  swarm-routing/.github#1197). ns-3.49's AODV livelock (AntHocNet#843) is
+  handled by the NS3-001 guard in the suite's `harness`, sim-tools at the
+  lock's routing-bench build commit;
+- AntHocNet and ARA admitted;
+- every trigger.
+
+More families are added one per PR.
+
+A **specialized** suite asks one question of one family. The first is
+[`suites/manet-mobility.toml`](suites/manet-mobility.toml). It covers the
+four manet cells of sim-tools' family catalogue (`paper-base`,
+`sparse-static`, `high-mobility`, `large-scale`), on the global suite's arms,
+seeds and image. Only a protocol release runs it.
+
+Both budgets are provisional: each is twice what `ns3-campaign plan`
+estimated for ARA v0.5.0's plan of that suite.
 
 A protocol is admitted once it clears the three gates (golden rule 6). An
 anchor that ends in a written infeasibility verdict counts as cleared
@@ -126,14 +158,22 @@ A run is recorded against a suite by pinning it: its manifest's
 ```
 
 and the validator reads that version (`git show`, so a clone needs the
-commit) and checks the run against it: the base image ref and digest, the
-seeds, one scenario per family with the family's parameters and no other, the
-reference arm in every scenario and every other arm admitted. A family added
-later never fails a merged run, nor does a field the release runs added later
-(an admitted protocol's `repo`, which a version pinned before #195 lacks).
+commit) and checks the run against it:
+
+- the base image ref and digest;
+- the seeds;
+- one scenario per family, with the family's parameters, and no other
+  scenario (a run missing a family is refused);
+- the reference arm and every stock arm in every scenario;
+- every other arm admitted. A family added
+later never fails a merged run. Nor does a field the release runs added
+later: an admitted protocol's `repo`, which a version pinned before #195
+lacks, or `budget_minutes`, `triggers` and `stock`, which a version pinned
+before #23 added them lacks.
 `validate_run.py all` also checks the shape of every suite file under
 `suites/`, which plans the release runs: there every admitted protocol needs
-its `repo`, and a `subdir` is a module directory (`[A-Za-z0-9._/-]+`).
+its `repo`, and a `subdir` is a module directory (`[A-Za-z0-9._/-]+`). Every
+suite there also needs its `budget_minutes` and `triggers`.
 
 ## Verdicts
 
@@ -266,15 +306,16 @@ recomputes nothing a verdict file does not already hold, and never reads
 
 ## Release runs
 
-A release starts a run of the global suite (#24):
+A release starts a run of every suite whose `triggers` names it (#24):
 [`release-run.yml`](.github/workflows/release-run.yml) takes a
 `repository_dispatch` of type `protocol-release`
 (`{repository, tag, commit}`), `ns3-release` (`{ref, digest}`) or
 `tool-release` (`{repository, tag, commit}`), or the same by hand.
 `tools/release_run.py` validates the payload and writes one ns3-campaign plan
-per protocol from `suites/global.toml`:
+per suite and protocol (named `[<suite>-]<trigger>-<arm>-<subject>`, with no
+prefix for the global suite):
 
-- a protocol release runs that protocol;
+- a protocol release runs that protocol, in every suite that admits it;
 - an ns-3 or tool release reruns every admitted protocol at its latest
   release. An ns-3 release runs only once the suite's `base_image` names it,
   so the suite is bumped by its own PR first. A tool release puts the harness
@@ -298,8 +339,9 @@ swarm-routing/sim-tools' `ns3-campaign`, pinned by commit in the workflow, to:
 Then:
 
 - `tools/release_run.py record` makes the collected directory a release run.
-  Its `preregistration` becomes `suites/global.toml` at the workflow's
-  commit, so the validator checks the run against that suite version.
+  Its `preregistration` becomes the plan's suite (its `# suite:` line) at
+  the workflow's commit (`--commit`), so the validator checks the run against
+  that suite version.
   `plan.toml` stays in the run as `other`. The plan's trigger goes into
   `notes` as a `trigger: ...` line, which the overview shows. Running it
   again changes nothing.

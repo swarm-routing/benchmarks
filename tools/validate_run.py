@@ -57,14 +57,18 @@ What a full check enforces:
     swarm-routing/benchmarks, the run against that version of the suite (read
     with git show): the suite's base image ref and digest, its seeds, one
     scenario per family with the family's parameters and no other, the
-    reference arm in each and every other arm admitted.
+    reference arm and every stock arm in each, and every other arm admitted.
 
 What a suite check enforces (suites/<name>.toml, ADR-0002 item 3): exactly the
 keys schema_version (1), name (the file's), reference, first_seed, seeds (>= 20),
 base_image (an immutable -optimized-<sha7> ref and its digest), admitted (the
 protocols other than the reference: each its repo, and optionally subdir or
 install; a label needs its evidence URL) and
-families (each exactly its parameters).
+families (each exactly its parameters); a suite under suites/ also its
+budget_minutes (runner-minutes per plan, > 0), triggers (the release
+triggers that run it) and harness (the routing-bench repo, commit and subdir
+every plan builds), which a version a run pinned may lack; optionally stock
+(arms every scenario runs besides the reference, neither it nor admitted).
 
 What a legacy check enforces (legacy/<source>/<cell>/, ADR-0003): the manifest
 against schemas/legacy-manifest.schema.json; the directory holds exactly the
@@ -764,6 +768,13 @@ SUITE_KEYS = {
     "admitted",
     "families",
 }
+# Optional: stock arms (ns-3's own protocols, not ours) every scenario runs
+# besides the reference. Required of a suite that plans release runs (suites/
+# today), optional in a version a run pinned before they existed (#23).
+SUITE_OPTIONAL = {"stock"}
+SUITE_PLANNING = {"budget_minutes", "triggers", "harness"}
+HARNESS_KEYS = {"repo", "commit", "subdir"}
+SUITE_TRIGGERS = ("protocol-release", "ns3-release", "tool-release")
 
 
 def _int(v):
@@ -774,8 +785,10 @@ def suite_errors(s, name, planning=True):
     """The shape of one suite; `name` is its file's stem. `planning`: the suite
     plans release runs (suites/ today), so every admitted protocol needs its
     repo; False checks a version a run pinned, which may predate `repo`."""
-    errs = [f"{k}: missing" for k in sorted(SUITE_KEYS - set(s))]
-    errs += [f"{k}: not a suite key" for k in sorted(set(s) - SUITE_KEYS)]
+    need = SUITE_KEYS | (SUITE_PLANNING if planning else set())
+    errs = [f"{k}: missing" for k in sorted(need - set(s))]
+    known = SUITE_KEYS | SUITE_OPTIONAL | SUITE_PLANNING
+    errs += [f"{k}: not a suite key" for k in sorted(set(s) - known)]
     if errs:
         return errs
     if s["schema_version"] != 1:
@@ -791,6 +804,38 @@ def suite_errors(s, name, planning=True):
         errs.append("first_seed: not an integer >= 1")
     if not _int(s["seeds"]) or s["seeds"] < 20:
         errs.append("seeds: not an integer >= 20 (golden rule 6)")
+    if "budget_minutes" in s and not (_int(s["budget_minutes"]) and s["budget_minutes"] > 0):
+        errs.append("budget_minutes: not an integer > 0 (runner-minutes per plan)")
+    trig = s.get("triggers", [])
+    if not isinstance(trig, list) or len(set(map(str, trig))) != len(trig):
+        errs.append("triggers: not a list without repeats")
+    else:
+        errs += [
+            f"triggers: {t!r} is none of {', '.join(SUITE_TRIGGERS)}"
+            for t in trig
+            if t not in SUITE_TRIGGERS
+        ]
+    h = s.get("harness", {"repo": "a/b", "commit": "0" * 40, "subdir": "x"})
+    if not (
+        isinstance(h, dict)
+        and set(h) == HARNESS_KEYS
+        and all(isinstance(h[k], str) for k in HARNESS_KEYS)
+        and SUITE_REPO.fullmatch(h["repo"])
+        and re.fullmatch(r"[0-9a-f]{40}", h["commit"])
+        and SUITE_SUBDIR.fullmatch(h["subdir"])
+    ):
+        errs.append("harness: needs exactly repo (owner/repo), commit (40 hex) and subdir")
+    stock = s.get("stock", [])
+    if not (isinstance(stock, list) and all(isinstance(a, str) and a for a in stock)):
+        errs.append("stock: not a list of arm names")
+        stock = []
+    elif len(set(stock)) != len(stock):
+        errs.append("stock: an arm is listed twice")
+    for a in stock:
+        if a == s["reference"]:
+            errs.append(f"stock: {a} is the reference arm")
+        elif isinstance(s["admitted"], dict) and a in s["admitted"]:
+            errs.append(f"stock: {a} is also admitted")
     base = s["base_image"]
     if not isinstance(base, dict) or set(base) != {"ref", "digest"}:
         errs.append("base_image: needs exactly ref and digest")
@@ -908,7 +953,11 @@ def run_suite_errors(m, repo=REPO):
         arms = scen[f]["arms"]
         if s["reference"] not in arms:
             errs.append(f"{where}: {f} lacks the reference arm {s['reference']}")
-        others = [a for a in arms if a != s["reference"]]
+        stock = s.get("stock", [])
+        for a in stock:
+            if a not in arms:
+                errs.append(f"{where}: {f} lacks the stock arm {a}")
+        others = [a for a in arms if a != s["reference"] and a not in stock]
         for a in others:
             if a not in s["admitted"]:
                 errs.append(f"{where}: {f} arm {a} is not admitted to the suite")
@@ -1760,6 +1809,12 @@ def _suite_text(m, families):
         'reference = "aodv"',
         "first_seed = 1",
         "seeds = 20",
+        "budget_minutes = 120",
+        'triggers = ["protocol-release"]',
+        "[harness]",
+        'repo = "swarm-routing/sim-tools"',
+        f'commit = "{"e" * 40}"',
+        'subdir = "ns3/routing-bench"',
         "[base_image]",
         f'ref = "{m["base_image"]["ref"]}"',
         f'digest = "{m["base_image"]["digest"]}"',
@@ -1796,6 +1851,16 @@ def _suite_self_test(expect, failures, example, arms, seeds):
         ("admitted", {"ara": {"repo": "a/b", "subdir": False}}, "subdir is not a module"),
         ("admitted", {"ara": {"repo": "a/b", "install": 1}}, "non-empty strings"),
         ("base_image", {"ref": "ghcr.io/x:latest-optimized", "digest": "sha256:0"}, "immutable"),
+        ("budget_minutes", 0, "budget_minutes: not an integer > 0"),
+        ("budget_minutes", True, "budget_minutes: not an integer > 0"),
+        ("triggers", ["nightly"], "'nightly' is none of"),
+        ("triggers", ["ns3-release", "ns3-release"], "without repeats"),
+        ("stock", "olsr", "stock: not a list"),
+        ("stock", ["olsr", "olsr"], "listed twice"),
+        ("stock", ["aodv"], "stock: aodv is the reference arm"),
+        ("stock", ["ara"], "stock: ara is also admitted"),
+        ("harness", {"repo": "a/b", "commit": "abc", "subdir": "x"}, "harness: needs exactly"),
+        ("harness", {"repo": "a/b", "commit": "e" * 40}, "harness: needs exactly"),
     ):
         bad = {**good, key: value}
         expect(f"suite {key} {value!r}", suite_errors(bad, "global"), needle)
@@ -1806,6 +1871,14 @@ def _suite_self_test(expect, failures, example, arms, seeds):
     expect("a planning suite without repo", suite_errors(early, "global"), "repo is not")
     sub = {**good, "admitted": {"ara": {"repo": "a/b", "subdir": "ns3"}}}
     expect("suite subdir ns3", suite_errors(sub, "global"), None)
+    expect("suite with stock", suite_errors({**good, "stock": ["olsr"]}, "global"), None)
+    # A version pinned before budget_minutes and triggers (#23) stays valid for
+    # its run; a suite that plans release runs needs both.
+    old = {k: v for k, v in good.items() if k not in ("budget_minutes", "triggers", "harness")}
+    expect("a pinned suite without budget", suite_errors(old, "global", planning=False), None)
+    expect(
+        "a planning suite without budget", suite_errors(old, "global"), "budget_minutes: missing"
+    )
     with tempfile.TemporaryDirectory() as root:
         with open(os.path.join(root, "notes.md"), "w", encoding="utf-8") as f:
             f.write("x\n")
@@ -1838,6 +1911,7 @@ def _suite_self_test(expect, failures, example, arms, seeds):
         os.makedirs(os.path.join(repo, "suites"))
         c1 = commit(_suite_text(example, {sc["name"]: sc["parameters"]}))
         c2 = commit(_suite_text(example, {sc["name"]: sc["parameters"], "more": {"x": 1}}))
+        c3 = commit('stock = ["olsr"]\n' + _suite_text(example, {sc["name"]: sc["parameters"]}))
 
         def run(name, needle, pin=c1, mutate=None, cell_arms=arms):
             with tempfile.TemporaryDirectory() as root:
@@ -1891,6 +1965,23 @@ def _suite_self_test(expect, failures, example, arms, seeds):
             "suite run scenario outside the suite",
             "scenario other is not a family",
             mutate=scen(name="other"),
+        )
+        run(
+            "suite run missing a cell (family)",
+            "family more has no scenario (a suite run covers every family)",
+            pin=c2,
+        )
+        run(
+            "suite run without the stock arm",
+            "lacks the stock arm olsr",
+            pin=c3,
+        )
+        run(
+            "suite run with the stock arm",
+            None,
+            pin=c3,
+            mutate=scen(arms=["ara", "aodv", "olsr"]),
+            cell_arms=["ara", "aodv", "olsr"],
         )
 
 

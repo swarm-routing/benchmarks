@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: GPL-2.0-only
 name: Release run
 
-# A release starts a recorded run of the global suite (#24, ADR-0002 item 2):
+# A release starts a recorded run of every suite whose `triggers` names it
+# (#24, #23, ADR-0002 item 2; suites/global.toml takes all three):
 #   - protocol-release {repository, tag, commit}: that protocol's cells;
 #   - ns3-release {ref, digest}: every admitted protocol at its latest release,
 #     once suites/global.toml's base_image names that image (bumped by its own
@@ -115,7 +116,7 @@ jobs:
                 "repos/$repo/contents/.github/workflows/benchmark-cell.yml?ref=$commit" > "cell-workflows/$arm.yml"
             done
           fi
-      - name: The campaign plans, from suites/global.toml
+      - name: The campaign plans, from suites/
         id: plans
         run: |
           args=()
@@ -247,8 +248,7 @@ jobs:
           NAME: ${{ matrix.name }}
         run: |
           dir=$(ls -d runs/*-"$NAME")
-          python3 -I tools/release_run.py record "$dir" \
-            --suite-url "https://github.com/${GITHUB_REPOSITORY}/blob/${GITHUB_SHA}/suites/global.toml"
+          python3 -I tools/release_run.py record "$dir" --commit "$GITHUB_SHA"
           python3 -I tools/validate_run.py check "$dir"
           echo "DIR=$dir" >> "$GITHUB_ENV"
       - name: The verdict, the index and the overview (the pinned reader)

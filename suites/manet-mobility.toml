@@ -1,0 +1,76 @@
+# Copyright (c) 2026 Daniel Joppi (https://github.com/swarm-routing)
+# SPDX-License-Identifier: GPL-2.0-only
+#
+# A specialized suite (ADR-0002 item 3, #23): one family, one question. How
+# does each admitted protocol hold up as the manet family moves from static to
+# constant motion and from 50 to 100 nodes? The families are the manet cells
+# of swarm-routing/sim-tools' network-family catalogue (scenarios/manet/
+# preset.toml at 5c2e6b93e85863f29c948f7aff0eeae46e32a251, sim-tools#55), each
+# with its catalogue flags exactly, plus nNodes and time at the preset's own
+# values (so ns3-campaign can estimate a cell's cost against budget_minutes)
+# and --diag (the ##DIAG## lines, golden rule 6). The reference, the stock arm, the seeds, the image and the admitted
+# protocols are the global suite's, so its numbers compare with the global ones.
+#
+# A run is recorded against it as against the global suite (README "Suites"):
+# its preregistration pins this file at a commit of main.
+
+schema_version = 1
+name = "manet-mobility"
+
+reference = "aodv"
+stock = ["olsr"]
+
+# Only a protocol's own release asks this question again: an ns-3 or tool
+# release reruns the global suite, which already compares on the new image.
+triggers = ["protocol-release"]
+
+# Runner-minutes one plan (one protocol, every family and arm) may take.
+# Provisional (#23): twice what ns3-campaign plan estimated for ARA v0.5.0's
+# plan of this suite, from the recorded runs' ##PERF## rows (cost.py seed), an
+# arm without samples bounded by the slowest known one: <= 590.6 runner-min.
+budget_minutes = 1182
+
+first_seed = 1
+seeds = 20
+
+# The org's shared pin (maintainer decision 2026-12-08, swarm-routing/.github
+# #1197; swarm-routing/.github's ns3-image.lock): ns-3.49 optimized, by its
+# immutable tag and digest, read from the registry. Runs recorded on 3.48 keep
+# their record; they count as release results after one confirmation run on
+# this pin (the cross-image rule).
+[base_image]
+ref = "ghcr.io/swarm-routing/ns3-dev:3.49-optimized-9d86ec5"
+digest = "sha256:adf4c856ebf6942ebf3006d1cc12e911ef36257f2cfd96492d8a7b44eeb79b6b"
+
+# The harness every plan builds: ns3-image.lock's routing-bench
+# (ROUTING_BENCH_REPO at ROUTING_BENCH_BUILD_COMMIT), which carries the NS3-001
+# guard against ns-3.49's AODV livelock (AntHocNet#843). It replaces the
+# routing-bench line of the released protocol's own cell workflow, so a release
+# older than the guard still runs with it; a tool release puts the tool's
+# commit there instead (tools/release_run.py).
+[harness]
+repo = "swarm-routing/sim-tools"
+commit = "5c2e6b93e85863f29c948f7aff0eeae46e32a251"
+subdir = "ns3/routing-bench"
+
+[admitted.anthocnet]
+repo = "swarm-routing/AntHocNet"
+install = 'make -s install-ns3 NS3DIR="$NS3DIR" BASELINES=0'
+
+[admitted.ara]
+repo = "swarm-routing/ARA"
+subdir = "ns3"
+label = "anchor: written infeasibility verdict"
+evidence = "https://github.com/swarm-routing/ARA/blob/36c820a1b6f2570f2a40991259402e3bc4da5b2f/docs/benchmarks/v0.3.0-anchor.md"
+
+[families.paper-base]
+parameters = { scenario = "paper", nNodes = 50, time = 900, diag = true }
+
+[families.sparse-static]
+parameters = { scenario = "paper", nNodes = 50, time = 900, pause = 900, diag = true }
+
+[families.high-mobility]
+parameters = { scenario = "paper", nNodes = 50, time = 900, pause = 0, diag = true }
+
+[families.large-scale]
+parameters = { scenario = "paper", nNodes = 100, time = 900, areaX = 2100, areaY = 700, diag = true }
