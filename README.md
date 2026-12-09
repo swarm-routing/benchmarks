@@ -138,8 +138,11 @@ four manet cells of sim-tools' family catalogue (`paper-base`,
 `sparse-static`, `high-mobility`, `large-scale`), on the global suite's arms,
 seeds and image. Only a protocol release runs it.
 
-Both budgets are provisional: each is twice what `ns3-campaign plan`
-estimated for ARA v0.5.0's plan of that suite.
+Each budget is twice what `ns3-campaign plan` estimated for ARA v0.5.0's
+plan of that suite: the factor is 2× (maintainer decision 2026-12-09, #23).
+A new suite's budget follows the same rule. `OVERVIEW.md` lists the
+protocols each suite admits, so a change to `suites/` regenerates it
+(`tools/overview.py write`).
 
 A protocol is admitted once it clears the three gates (golden rule 6). An
 anchor that ends in a written infeasibility verdict counts as cleared
