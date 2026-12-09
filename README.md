@@ -111,7 +111,11 @@ suite pins:
 - its base image, by immutable tag and digest;
 - `budget_minutes`, the runner-minutes one plan may take. `ns3-campaign
   dispatch` refuses a plan whose estimated cost is above it;
-- `triggers`, the release triggers that run it (README "Release runs").
+- `triggers`, the release triggers that run it (README "Release runs");
+- `harness`, the routing-bench repository, commit and subdir every plan
+  builds: `ns3-image.lock`'s. It replaces the released protocol's own
+  routing-bench line, so a release older than the lock's harness still runs
+  with it (a tool release puts the tool's commit there instead).
 
 The **global** suite, [`suites/global.toml`](suites/global.toml), measures
 every admitted protocol on every family against the same stock arms. It
@@ -121,8 +125,8 @@ starts with the first recorded run's setup:
 - AODV as the reference and OLSR as a stock arm, on the org's shared pin:
   ns3-dev `3.49-optimized-9d86ec5` by digest (maintainer decision 2026-12-08,
   swarm-routing/.github#1197). ns-3.49's AODV livelock (AntHocNet#843) is
-  handled by the NS3-001 guard in routing-bench, which every admitted
-  protocol's cell workflow builds;
+  handled by the NS3-001 guard in the suite's `harness`, sim-tools at the
+  lock's routing-bench build commit;
 - AntHocNet and ARA admitted;
 - every trigger.
 

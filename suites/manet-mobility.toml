@@ -35,15 +35,23 @@ seeds = 20
 
 # The org's shared pin (maintainer decision 2026-12-08, swarm-routing/.github
 # #1197; swarm-routing/.github's ns3-image.lock): ns-3.49 optimized, by its
-# immutable tag and digest, read from the registry. ns-3.49's AODV livelock
-# (AntHocNet#843) is handled by the NS3-001 guard in routing-bench, which every
-# admitted protocol's cell workflow builds (sim-tools 5c2e6b9; AntHocNet through
-# its ns3-tools.lock at sim-tools v1.2.0); the suite adds no guard of its own.
-# Runs recorded on 3.48 keep their record; they count as release results after
-# one confirmation run on this pin (the cross-image rule).
+# immutable tag and digest, read from the registry. Runs recorded on 3.48 keep
+# their record; they count as release results after one confirmation run on
+# this pin (the cross-image rule).
 [base_image]
 ref = "ghcr.io/swarm-routing/ns3-dev:3.49-optimized-9d86ec5"
 digest = "sha256:adf4c856ebf6942ebf3006d1cc12e911ef36257f2cfd96492d8a7b44eeb79b6b"
+
+# The harness every plan builds: ns3-image.lock's routing-bench
+# (ROUTING_BENCH_REPO at ROUTING_BENCH_BUILD_COMMIT), which carries the NS3-001
+# guard against ns-3.49's AODV livelock (AntHocNet#843). It replaces the
+# routing-bench line of the released protocol's own cell workflow, so a release
+# older than the guard still runs with it; a tool release puts the tool's
+# commit there instead (tools/release_run.py).
+[harness]
+repo = "swarm-routing/sim-tools"
+commit = "5c2e6b93e85863f29c948f7aff0eeae46e32a251"
+subdir = "ns3/routing-bench"
 
 [admitted.anthocnet]
 repo = "swarm-routing/AntHocNet"

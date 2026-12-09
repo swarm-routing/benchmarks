@@ -65,8 +65,9 @@ base_image (an immutable -optimized-<sha7> ref and its digest), admitted (the
 protocols other than the reference: each its repo, and optionally subdir or
 install; a label needs its evidence URL) and
 families (each exactly its parameters); a suite under suites/ also its
-budget_minutes (runner-minutes per plan, > 0) and triggers (the release
-triggers that run it), which a version a run pinned may lack; optionally stock
+budget_minutes (runner-minutes per plan, > 0), triggers (the release
+triggers that run it) and harness (the routing-bench repo, commit and subdir
+every plan builds), which a version a run pinned may lack; optionally stock
 (arms every scenario runs besides the reference, neither it nor admitted).
 
 What a legacy check enforces (legacy/<source>/<cell>/, ADR-0003): the manifest
@@ -771,7 +772,8 @@ SUITE_KEYS = {
 # besides the reference. Required of a suite that plans release runs (suites/
 # today), optional in a version a run pinned before they existed (#23).
 SUITE_OPTIONAL = {"stock"}
-SUITE_PLANNING = {"budget_minutes", "triggers"}
+SUITE_PLANNING = {"budget_minutes", "triggers", "harness"}
+HARNESS_KEYS = {"repo", "commit", "subdir"}
 SUITE_TRIGGERS = ("protocol-release", "ns3-release", "tool-release")
 
 
@@ -813,6 +815,16 @@ def suite_errors(s, name, planning=True):
             for t in trig
             if t not in SUITE_TRIGGERS
         ]
+    h = s.get("harness", {"repo": "a/b", "commit": "0" * 40, "subdir": "x"})
+    if not (
+        isinstance(h, dict)
+        and set(h) == HARNESS_KEYS
+        and all(isinstance(h[k], str) for k in HARNESS_KEYS)
+        and SUITE_REPO.fullmatch(h["repo"])
+        and re.fullmatch(r"[0-9a-f]{40}", h["commit"])
+        and SUITE_SUBDIR.fullmatch(h["subdir"])
+    ):
+        errs.append("harness: needs exactly repo (owner/repo), commit (40 hex) and subdir")
     stock = s.get("stock", [])
     if not (isinstance(stock, list) and all(isinstance(a, str) and a for a in stock)):
         errs.append("stock: not a list of arm names")
@@ -1799,6 +1811,10 @@ def _suite_text(m, families):
         "seeds = 20",
         "budget_minutes = 120",
         'triggers = ["protocol-release"]',
+        "[harness]",
+        'repo = "swarm-routing/sim-tools"',
+        f'commit = "{"e" * 40}"',
+        'subdir = "ns3/routing-bench"',
         "[base_image]",
         f'ref = "{m["base_image"]["ref"]}"',
         f'digest = "{m["base_image"]["digest"]}"',
@@ -1843,6 +1859,8 @@ def _suite_self_test(expect, failures, example, arms, seeds):
         ("stock", ["olsr", "olsr"], "listed twice"),
         ("stock", ["aodv"], "stock: aodv is the reference arm"),
         ("stock", ["ara"], "stock: ara is also admitted"),
+        ("harness", {"repo": "a/b", "commit": "abc", "subdir": "x"}, "harness: needs exactly"),
+        ("harness", {"repo": "a/b", "commit": "e" * 40}, "harness: needs exactly"),
     ):
         bad = {**good, key: value}
         expect(f"suite {key} {value!r}", suite_errors(bad, "global"), needle)
@@ -1856,7 +1874,7 @@ def _suite_self_test(expect, failures, example, arms, seeds):
     expect("suite with stock", suite_errors({**good, "stock": ["olsr"]}, "global"), None)
     # A version pinned before budget_minutes and triggers (#23) stays valid for
     # its run; a suite that plans release runs needs both.
-    old = {k: v for k, v in good.items() if k not in ("budget_minutes", "triggers")}
+    old = {k: v for k, v in good.items() if k not in ("budget_minutes", "triggers", "harness")}
     expect("a pinned suite without budget", suite_errors(old, "global", planning=False), None)
     expect(
         "a planning suite without budget", suite_errors(old, "global"), "budget_minutes: missing"

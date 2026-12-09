@@ -38,7 +38,8 @@ Trigger types and their payloads (repository_dispatch client_payload):
                     base_image names it: the suite is bumped by its own PR first,
                     so a run never leaves its suite's image. A tool release
                     replaces the routing-bench (harness) dependency's repository
-                    and commit.
+                    and commit; any other trigger puts it at the suite's
+                    `harness` (ns3-image.lock's, with the NS3-001 guard).
 
 Each protocol's dependencies (swarm-core, routing-bench, ...) are read from its
 cell workflow at the released commit (--cell-workflow ARM=FILE): the
@@ -238,11 +239,16 @@ def plans(suite, kind, payload, releases, workflows):
         if arm not in workflows:
             raise Refused(f"no --cell-workflow for {arm}")
         deps = cell_dependencies(workflows[arm])
+        hits = [d for d in deps if d["name"] == HARNESS_DEP]
+        if (kind == "tool-release" or "harness" in suite) and not hits:
+            raise Refused(f"{arm}'s cell workflow has no {HARNESS_DEP} dependency")
         if kind == "tool-release":
-            hits = [d for d in deps if d["name"] == HARNESS_DEP]
-            if not hits:
-                raise Refused(f"{arm}'s cell workflow has no {HARNESS_DEP} dependency")
             hits[0].update(repo=payload["repository"], commit=payload["commit"])
+        elif "harness" in suite:
+            # The suite's harness, not the release's own pin: a protocol
+            # released before ns3-image.lock's harness (its NS3-001 guard) still
+            # runs on the suite's image with that guard (#23).
+            hits[0].update({k: suite["harness"][k] for k in ("repo", "commit", "subdir")})
         trigger = f"{kind} " + " ".join(f"{k}={payload[k]}" for k in sorted(payload))
         prefix = "" if suite["name"] == "global" else f"{suite['name']}-"
         name = _slug(f"{prefix}{kind}-{arm}-{subject}")
@@ -528,7 +534,23 @@ def self_test():
     expect("plan budget", plan["budget_minutes"], suite["budget_minutes"])
     expect("plan base", plan["base"], f"3.49-optimized@{suite['base_image']['digest']}")
     expect("plan seeds", (plan["seeds"], plan["first_seed"]), (20, 1))
-    expect("plan modules", plan["modules"], [f"ara=swarm-routing/ARA@{_ARA}:ns3", _CORE, _BENCH])
+    h = suite["harness"]
+    expect(
+        "plan modules: the suite's harness, not the release's",
+        plan["modules"],
+        [
+            f"ara=swarm-routing/ARA@{_ARA}:ns3",
+            _CORE,
+            _spec(HARNESS_DEP, h["repo"], h["commit"], h["subdir"]),
+        ],
+    )
+    bare = {k: v for k, v in suite.items() if k != "harness"}
+    got_bare = plans(bare, "protocol-release", pr, {}, {"ara": _WORKFLOW})
+    expect(
+        "no suite harness: the release's own",
+        tomllib.loads(got_bare["protocol-release-ara-v0-5-0"])["modules"][2],
+        _BENCH,
+    )
     expect("plan grid-rwp", plan["cells"]["grid-rwp"]["args"], _ARGS.format(30))
     expect("plan static-mesh", plan["cells"]["static-mesh"]["args"], _ARGS.format(300))
     expect(
