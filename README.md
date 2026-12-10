@@ -94,8 +94,33 @@ is a complete example (its digests and commits are made up).
    module commit.
 3. **Collect.** Put each cell's raw output under `runs/<date>-<campaign>/cells/`
    unedited, and write `manifest.json` listing every file with its sha256.
-4. **Validate.** `python3 -I tools/validate_run.py check runs/<date>-<campaign>`
-   until it prints `OK`.
+4. **Validate.** `make ns3-lock`, then
+   `python3 -I tools/validate_run.py check runs/<date>-<campaign>` until it
+   prints `OK`.
+
+   **The image is the org's one image** (#211; maintainer decision
+   2026-12-08, swarm-routing/.github#1197). The run's
+   `base_image.digest` must be the `IMAGE_OPTIMIZED_DIGEST` that
+   swarm-routing/.github's `ns3-image.lock` named on the run's `date`. That
+   is the last version committed before that day, or any version committed
+   on it, by UTC commit date.
+
+   - `make ns3-lock` fetches the lock's history: a blobless clone of
+     `.github`'s `main`, in `~/.cache/swarm-routing/ns3-image-lock`. To use
+     another clone, pass `--ns3-lock DIR`, or set `NS3_IMAGE_LOCK_REPO`.
+   - Without the clone, `check` and `all` fail; they do not skip the rule.
+   - A run dated before the lock's first version predates the rule.
+   - Legacy cells are never checked.
+
+   **A confirmation run of an older image** is the one exception. Its
+   `notes` carry a line naming the run it confirms:
+
+   ```
+   confirms: 2026-12-02-global-ara-v0-5-0
+   ```
+
+   That run must exist under `runs/` and must have run on the same base
+   digest.
 5. **PR.** One run per PR. CI validates every run and refuses any change to a
    merged one.
 

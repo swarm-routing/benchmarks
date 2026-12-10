@@ -23,7 +23,7 @@ help: ## list the targets
 build: ## build what this repo ships
 	@echo "make build: nothing to do in this repo (kind data)"
 
-test: ## the fast tests CI runs on every PR
+test: ns3-lock ## the fast tests CI runs on every PR
 	python3 -I tools/validate_run.py --self-test
 	python3 -I tools/validate_run.py manifest schemas/examples/manifest.example.json
 	python3 -I tools/validate_run.py all
@@ -65,7 +65,7 @@ ci: check ## exactly what CI runs
 # The dataset release asset (#39) for swarm-routing/.github's reusable-release.yml,
 # which sets RELEASE_VERSION; locally it defaults to the version in .cz.toml.
 RELEASE_VERSION ?= $(shell sed -n 's/^version = "\(.*\)"$$/\1/p' .cz.toml)
-dist: ## the release asset in dist/: benchmarks-<ver>.tar.gz (every run validated first)
+dist: ns3-lock ## the release asset in dist/: benchmarks-<ver>.tar.gz (every run validated first)
 	tools/release/dist.sh $(RELEASE_VERSION) dist
 
 # The reader every verdict is computed with (#89): swarm-routing/sim-tools at the
@@ -76,6 +76,16 @@ reader: ## fetch the pinned verdict reader (sim-tools) into READER_DIR
 	[ -d "$(READER_DIR)/.git" ] || { git init -q "$(READER_DIR)" && git -C "$(READER_DIR)" remote add origin "https://github.com/$$1"; }; \
 	[ "$$(git -C "$(READER_DIR)" rev-parse -q --verify HEAD 2>/dev/null)" = "$$3" ] || \
 	  { git -C "$(READER_DIR)" fetch -q --depth 1 origin "$$3" && git -C "$(READER_DIR)" checkout -q --detach FETCH_HEAD; }
+
+# The history of swarm-routing/.github's ns3-image.lock (#211): validate_run.py
+# checks each run's image against the lock as it stood on the run's date. A
+# blobless clone of .github's main: every commit, file contents fetched on use.
+NS3_LOCK_DIR ?= $(HOME)/.cache/swarm-routing/ns3-image-lock
+export NS3_IMAGE_LOCK_REPO := $(NS3_LOCK_DIR)
+.PHONY: ns3-lock
+ns3-lock: ## fetch the history of swarm-routing/.github's ns3-image.lock into NS3_LOCK_DIR
+	@set -e; [ -d "$(NS3_LOCK_DIR)/.git" ] || { git init -q "$(NS3_LOCK_DIR)" && git -C "$(NS3_LOCK_DIR)" remote add origin https://github.com/swarm-routing/.github; }; \
+	git -C "$(NS3_LOCK_DIR)" fetch -q --filter=blob:none origin main && git -C "$(NS3_LOCK_DIR)" update-ref --no-deref HEAD FETCH_HEAD
 
 # org-sync:begin org-tools
 # The org tooling (check-headers, org-sync): a shallow clone, refreshed to ORG_REF,

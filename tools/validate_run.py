@@ -11,7 +11,11 @@ the files it lists (cells of raw marker lines, the pre-registration, others).
                                           repo's runs/); a directory without a
                                           manifest fails (golden rule 11); then
                                           every suite under suites/ (--suites DIR)
-  validate_run.py manifest FILE           a manifest alone: schema and the checks
+                                          check and all read ns3-image.lock's
+                                          history from --ns3-lock DIR (default
+                                          $NS3_IMAGE_LOCK_REPO, else the cache
+                                          `make ns3-lock` fills) and fail without it
+  validate_run.py manifest FILE          a manifest alone: schema and the checks
                                           that need no data (e.g. the example)
   validate_run.py legacy all [ROOT]       every legacy cell under legacy/ (default:
                                           this repo's) and each source's generated
@@ -53,6 +57,10 @@ What a full check enforces:
   - every ##PROV## line names the base digest, the campaign-image digest and
     every module commit, and no other digest or commit;
   - a supersedes entry names an existing run;
+  - the base image digest is the IMAGE_OPTIMIZED_DIGEST swarm-routing/.github's
+    ns3-image.lock named on the run's date (its history in a clone, --ns3-lock;
+    a run before the lock's first version is not checked), unless the notes
+    name the run it confirms on the same digest, `confirms: <run>` (#211);
   - when the preregistration is the URL of suites/<name>.toml at a commit of
     swarm-routing/benchmarks, the run against that version of the suite (read
     with git show): the suite's base image ref and digest, its seeds, one
@@ -467,8 +475,9 @@ def cell_errors(path, rel, contract, m, rows, scen):
     return errs
 
 
-def run_errors(run_dir, repo=REPO):
-    """Every problem of one run directory; `repo` is the git clone a pinned suite is read from."""
+def run_errors(run_dir, repo=REPO, lock=None):
+    """Every problem of one run directory; `repo` is the git clone a pinned suite is read from,
+    `lock` the ns3-image.lock history (lock_history) the run's image is checked against."""
     run_dir = os.path.normpath(run_dir)
     name = os.path.basename(run_dir)
     mpath = os.path.join(run_dir, MANIFEST)
@@ -500,6 +509,8 @@ def run_errors(run_dir, repo=REPO):
     if sup and not os.path.isfile(os.path.join(os.path.dirname(run_dir), sup["run"], MANIFEST)):
         errs.append(f"supersedes: run {sup['run']} does not exist")
     errs += run_suite_errors(m, repo)
+    if lock is not None:
+        errs += lock_errors(run_dir, m, lock)
     errs += reference_errors(run_dir, m, on_disk)
     contract = known_marker_versions().get(m["markers"]["schema_version"])
     if contract is None:
@@ -577,7 +588,7 @@ def report(label, errs):
     return not errs
 
 
-def check_all(root):
+def check_all(root, lock=None):
     if not os.path.isdir(root):
         print(f"OK   {root}: no runs yet")
         return True
@@ -587,7 +598,7 @@ def check_all(root):
         if not os.path.isdir(path):
             ok = report(path, [f"{entry}: runs/ holds only run directories"]) and ok
         else:
-            ok = report(path, run_errors(path)) and ok
+            ok = report(path, run_errors(path, lock=lock)) and ok
     return ok
 
 
@@ -964,6 +975,105 @@ def run_suite_errors(m, repo=REPO):
         if not others:
             errs.append(f"{where}: {f} has no admitted protocol, only the reference")
     return errs
+
+
+# --- the org's one simulator image (#211, swarm-routing/.github#1205) ----------
+
+# swarm-routing/.github's ns3-image.lock names the image every registered or
+# published run uses (maintainer decision 2026-12-08, swarm-routing/.github
+# #1197). A run is checked against the lock as it stood on the run's date, read
+# from the lock's history in a clone of swarm-routing/.github (`make ns3-lock`):
+# its base image digest must be the IMAGE_OPTIMIZED_DIGEST in force that day
+# (the last version committed before it, or any committed on it). A run dated
+# before the lock's first version predates the rule. The one exception is a
+# confirmation run of an older image: a `confirms: <run>` line in its notes
+# names an existing run on the same base digest. Legacy cells are not runs and
+# are never checked.
+NS3_LOCK = "ns3-image.lock"
+NS3_LOCK_KEY = "IMAGE_OPTIMIZED_DIGEST"
+NS3_LOCK_DIR = os.environ.get(
+    "NS3_IMAGE_LOCK_REPO",
+    os.path.join(os.path.expanduser("~"), ".cache", "swarm-routing", "ns3-image-lock"),
+)
+CONFIRMS = re.compile(r"^confirms: ([0-9]{4}-[0-9]{2}-[0-9]{2}-[a-z0-9][a-z0-9._-]*)$")
+
+
+def lock_history(repo):
+    """[(UTC commit date, IMAGE_OPTIMIZED_DIGEST, commit)] of every version of
+    ns3-image.lock in the clone `repo`, oldest first. Raises ValueError when the
+    clone or a version is unreadable."""
+    log = _git(repo, "log", "--format=%H %cI", "--", NS3_LOCK)
+    if log.returncode:
+        raise ValueError(f"{repo}: no git history of {NS3_LOCK} ({log.stderr.strip()})")
+    out = []
+    for line in reversed(log.stdout.split("\n")):
+        if not line.strip():
+            continue
+        commit, when = line.split()
+        day = datetime.datetime.fromisoformat(when).astimezone(datetime.timezone.utc)
+        text = _git(repo, "show", f"{commit}:{NS3_LOCK}")
+        values = dict(
+            ln.split("=", 1)
+            for ln in text.stdout.splitlines()
+            if "=" in ln and not ln.lstrip().startswith("#")
+        )
+        digest = values.get(NS3_LOCK_KEY, "")
+        if text.returncode or not DIGEST.fullmatch(digest):
+            raise ValueError(f"{NS3_LOCK}@{commit[:7]}: no {NS3_LOCK_KEY} sha256 digest")
+        out.append((day.date().isoformat(), digest, commit))
+    if not out:
+        raise ValueError(f"{repo}: {NS3_LOCK} has no version (a clone of swarm-routing/.github?)")
+    return out
+
+
+def lock_digests(history, date):
+    """The digests ns3-image.lock allowed on `date`, or None before its first version."""
+    before = [d for day, d, _c in history if day < date]
+    on = [d for day, d, _c in history if day == date]
+    if not before and not on:
+        return None
+    return set(before[-1:] + on)
+
+
+def lock_errors(run_dir, m, history):
+    """A run against ns3-image.lock on its date (#211)."""
+    allowed = lock_digests(history, m["date"])
+    digest = m["base_image"]["digest"]
+    if allowed is None or digest in allowed:
+        return []
+    confirms = [
+        hit[1] for ln in str(m.get("notes", "")).splitlines() if (hit := CONFIRMS.match(ln.strip()))
+    ]
+    if not confirms:
+        return [
+            f"base_image.digest {digest} is not {NS3_LOCK}'s {NS3_LOCK_KEY} on {m['date']} "
+            f"({', '.join(sorted(allowed))}); a confirmation run of an older image names "
+            "the run it confirms in its notes, `confirms: <run>` (#211)"
+        ]
+    errs = []
+    for run in confirms:
+        path = os.path.join(os.path.dirname(os.path.normpath(run_dir)), run, MANIFEST)
+        if run == os.path.basename(os.path.normpath(run_dir)) or not os.path.isfile(path):
+            errs.append(f"notes: confirms {run}, which is no other run under runs/")
+            continue
+        try:
+            other = load_json(path)["base_image"]["digest"]
+        except (OSError, ValueError, KeyError, TypeError) as e:
+            errs.append(f"notes: confirms {run}, whose manifest is unreadable ({e})")
+            continue
+        if other != digest:
+            errs.append(f"notes: confirms {run}, which ran on {other}, not this run's {digest}")
+    return errs
+
+
+def load_lock(path):
+    """The lock history in the clone at `path`; ValueError when there is none."""
+    if not os.path.isdir(path):
+        raise ValueError(
+            f"{NS3_LOCK}: no clone of swarm-routing/.github at {path} "
+            "(`make ns3-lock`, or --ns3-lock DIR)"
+        )
+    return lock_history(path)
 
 
 # --- the legacy (pre-org) archive (ADR-0003) ----------------------------------
@@ -1985,6 +2095,132 @@ def _suite_self_test(expect, failures, example, arms, seeds):
         )
 
 
+def _lock_self_test(expect, failures, example, arms):
+    """ns3-image.lock (#211): a run against the lock's version on its date, each way."""
+    if not shutil.which("git"):
+        failures.append("git not found: the ns3-image.lock cases did not run")
+        return
+    old, new, other = ("sha256:" + c * 64 for c in "bcd")
+    expect(
+        "example is on the old digest",
+        [] if example["base_image"]["digest"] == old else ["no"],
+        None,
+    )
+    with tempfile.TemporaryDirectory() as lock_repo:
+
+        def g(*a, when=None):
+            env = {**os.environ, "GIT_COMMITTER_DATE": when or "", "GIT_AUTHOR_DATE": when or ""}
+            r = subprocess.run(
+                [
+                    "git",
+                    "-C",
+                    lock_repo,
+                    "-c",
+                    "user.name=t",
+                    "-c",
+                    "user.email=t@example.invalid",
+                    *a,
+                ],
+                capture_output=True,
+                text=True,
+                env=env,
+            )
+            if r.returncode:
+                failures.append(f"git {a}: {r.stderr}")
+
+        def lock_at(digest, when):
+            with open(os.path.join(lock_repo, NS3_LOCK), "w", encoding="utf-8") as f:
+                f.write(f"# the lock\nNS3_VERSION=3.49\n{NS3_LOCK_KEY}={digest}\n")
+            g("add", NS3_LOCK)
+            g("commit", "-q", "-m", "lock", when=when)
+
+        g("init", "-q", "-b", "main")
+        lock_at(old, "2026-11-15T10:00:00+00:00")
+        lock_at(new, "2026-11-25T23:30:00-03:00")  # 2026-11-26 in UTC
+        history = lock_history(lock_repo)
+        expect(
+            "lock history, oldest first, UTC days",
+            []
+            if [(d, x) for d, x, _c in history] == [("2026-11-15", old), ("2026-11-26", new)]
+            else [str(history)],
+            None,
+        )
+        expect(
+            "before the lock: not checked",
+            [] if lock_digests(history, "2026-11-14") is None else ["set"],
+            None,
+        )
+        expect(
+            "the bump day allows both",
+            [] if lock_digests(history, "2026-11-26") == {old, new} else ["no"],
+            None,
+        )
+
+        with tempfile.TemporaryDirectory() as root:
+
+            def run(name, needle, date, digest, notes=None, campaign=None):
+                m = json.loads(json.dumps(example))
+                m["date"], m["base_image"]["digest"] = date, digest
+                m["campaign"] = campaign or m["campaign"]
+                if notes is not None:
+                    m["notes"] = notes
+                path = _make_run(root, m, _cell(m, arms, m["seeds"]))
+                expect(name, run_errors(path, lock=history), needle)
+                return os.path.basename(path)
+
+            # The example's own ##PROV## names its base digest; a digest other
+            # than the example's fails that check too, so these cases look for
+            # the lock's message (needle) or for its absence among the errors.
+            def lock_only(name, needle, *a, **kw):
+                before = len(failures)
+                kept = run(name, None, *a, **kw) if needle is None else run(name, needle, *a, **kw)
+                if needle is None:  # only the lock's own errors count here
+                    failures[before:] = [
+                        f for f in failures[before:] if NS3_LOCK in f or "confirms" in f
+                    ]
+                return kept
+
+            lock_only("a run before the lock is not checked", None, "2026-11-10", other)
+            lock_only("a run on the lock's digest passes", None, "2026-11-20", old)
+            lock_only(
+                "a run off the lock's digest fails", "is not ns3-image.lock's", "2026-12-01", old
+            )
+            lock_only(
+                "the bump day allows the old digest", None, "2026-11-26", old, campaign="bump-day"
+            )
+            older = lock_only("an older run", None, "2026-11-20", old, campaign="older")
+            lock_only(
+                "a confirmation run of an older image passes",
+                None,
+                "2026-12-02",
+                old,
+                notes=f"x\nconfirms: {older}",
+                campaign="confirm-ok",
+            )
+            lock_only(
+                "confirms a run that does not exist",
+                "which is no other run",
+                "2026-12-03",
+                old,
+                notes="confirms: 2026-01-01-nothing",
+                campaign="confirm-missing",
+            )
+            lock_only(
+                "confirms a run on another digest",
+                "which ran on",
+                "2026-12-04",
+                other,
+                notes=f"confirms: {older}",
+                campaign="confirm-other",
+            )
+    with tempfile.TemporaryDirectory() as empty:
+        try:
+            load_lock(os.path.join(empty, "none"))
+            failures.append("load_lock: no clone was not refused")
+        except ValueError as e:
+            expect("no lock clone is refused", [str(e)], "no clone of swarm-routing/.github")
+
+
 def self_test():
     failures = []
 
@@ -2412,6 +2648,7 @@ def self_test():
         expect("all fails on both", [] if not ok and "stray.txt" in buf.getvalue() else ["x"], None)
     _legacy_self_test(expect)
     _suite_self_test(expect, failures, example, arms, seeds)
+    _lock_self_test(expect, failures, example, arms)
     _verdict_self_test(expect, example)
     # rule 10: immutability against a merge base
     if shutil.which("git"):
@@ -2518,6 +2755,13 @@ def main(argv=None):
     c.add_argument("runs", nargs="+")
     a = sub.add_parser("all")
     a.add_argument("root", nargs="?", default=os.path.join(REPO, "runs"))
+    for s in (c, a):
+        s.add_argument(
+            "--ns3-lock",
+            default=NS3_LOCK_DIR,
+            help="a clone of swarm-routing/.github with ns3-image.lock's history "
+            "(default: $NS3_IMAGE_LOCK_REPO, else the `make ns3-lock` cache)",
+        )
     a.add_argument(
         "--suites", default=SUITES_DIR, help="the suites to check too (default: suites/)"
     )
@@ -2535,13 +2779,19 @@ def main(argv=None):
     args = p.parse_args(argv)
     if args.self_test:
         return self_test()
+    if args.cmd in ("check", "all"):
+        try:
+            lock = load_lock(args.ns3_lock)
+        except ValueError as e:
+            print(f"FAIL {e}", file=sys.stderr)
+            return 1
     if args.cmd == "check":
         ok = True
         for r in args.runs:
-            ok = report(r, run_errors(r)) and ok
+            ok = report(r, run_errors(r, lock=lock)) and ok
         return 0 if ok else 1
     if args.cmd == "all":
-        ok = check_all(args.root)
+        ok = check_all(args.root, lock)
         ok = verdicts_check_all(args.root, args.verdicts) and ok
         return 0 if suites_check_all(args.suites) and ok else 1
     if args.cmd == "manifest":
