@@ -32,7 +32,8 @@ triggers = ["protocol-release", "ns3-release", "tool-release"]
 # Runner-minutes one plan (one protocol, every family and arm) may take:
 # ns3-campaign dispatch refuses a plan it estimates above this (its cost model,
 # from the cells' ##PERF## rows), so a full rerun cannot starve PR CI.
-# Provisional (#23): twice what ns3-campaign plan estimated for ARA v0.5.0's
+# The factor is 2x (maintainer decision 2026-12-09, #23): twice what
+# ns3-campaign plan estimated for ARA v0.5.0's
 # plan of this suite, from the recorded runs' ##PERF## rows (cost.py seed), an
 # arm without samples bounded by the slowest known one: <= 78.8 runner-min.
 budget_minutes = 158
