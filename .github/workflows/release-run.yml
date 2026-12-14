@@ -191,7 +191,7 @@ jobs:
       - name: Bot token (the image)
         id: bot-image
         timeout-minutes: 2
-        uses: swarm-routing/.github/.github/actions/bot-token@eb96599f0df4227cbe860db6f6e428bae7d8b44f # main@2026-12-14
+        uses: swarm-routing/.github/.github/actions/bot-token@2ea5590a3d6756691f7838220e1a7b5de9c3020c # main@2026-12-14
         with:
           app-id: ${{ secrets.BOT_APP_ID }}
           private-key: ${{ secrets.BOT_APP_PRIVATE_KEY }}
@@ -213,7 +213,7 @@ jobs:
       - name: Bot token (the cells)
         id: bot-cells
         timeout-minutes: 2
-        uses: swarm-routing/.github/.github/actions/bot-token@eb96599f0df4227cbe860db6f6e428bae7d8b44f # main@2026-12-14
+        uses: swarm-routing/.github/.github/actions/bot-token@2ea5590a3d6756691f7838220e1a7b5de9c3020c # main@2026-12-14
         with:
           app-id: ${{ secrets.BOT_APP_ID }}
           private-key: ${{ secrets.BOT_APP_PRIVATE_KEY }}
@@ -260,7 +260,7 @@ jobs:
       - name: Bot token (the PR)
         id: bot-pr
         timeout-minutes: 2
-        uses: swarm-routing/.github/.github/actions/bot-token@eb96599f0df4227cbe860db6f6e428bae7d8b44f # main@2026-12-14
+        uses: swarm-routing/.github/.github/actions/bot-token@2ea5590a3d6756691f7838220e1a7b5de9c3020c # main@2026-12-14
         with:
           app-id: ${{ secrets.BOT_APP_ID }}
           private-key: ${{ secrets.BOT_APP_PRIVATE_KEY }}
