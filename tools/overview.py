@@ -135,9 +135,15 @@ def gated(suite_list):
         "|---|---|---|---|",
     ]
     for name, ref, stock, adm in suite_list:
-        who = ", ".join(a + (f" ({lab})" if lab else "") for a, lab in adm)
-        out.append(f"| `{name}` | {ref} | {', '.join(stock) or '-'} | {who} |")
+        who = ", ".join(_cell(a) + (f" ({_cell(lab)})" if lab else "") for a, lab in adm)
+        arms = ", ".join(_cell(a) for a in stock) or "-"
+        out.append(f"| `{_cell(name)}` | {_cell(ref)} | {arms} | {who} |")
     return out + [""]
+
+
+def _cell(value):
+    """A suite value as one Markdown table cell: `|` escaped, line breaks a space."""
+    return " ".join(str(value).splitlines()).replace("|", "\\|")
 
 
 def _json(doc):
@@ -354,6 +360,18 @@ def self_test():
             True,
         )
         expect("not yet gated stated", "suite admits is not yet gated" in docs["OVERVIEW.md"], True)
+        _write(
+            root,
+            "suites/odd.toml",
+            'name = "odd"\nreference = "aodv"\n'
+            '[admitted.ara]\nrepo = "a/c"\nlabel = "anchor: x | y\\nz"\n',
+        )
+        expect(
+            "a suite value's | and line break stay in one cell",
+            "| `odd` | aodv | - | ara (anchor: x \\| y z) |" in documents(root)["OVERVIEW.md"],
+            True,
+        )
+        os.remove(os.path.join(root, "suites", "odd.toml"))
         expect("drift: missing", any("missing" in e for e in drift(root)), True)
         for rel, text in docs.items():
             _write(root, rel, text)
