@@ -1000,8 +1000,16 @@ CONFIRMS = re.compile(r"^confirms: ([0-9]{4}-[0-9]{2}-[0-9]{2}-[a-z0-9][a-z0-9._
 
 def lock_history(repo):
     """[(UTC commit date, IMAGE_OPTIMIZED_DIGEST, commit)] of every version of
-    ns3-image.lock in the clone `repo`, oldest first. Raises ValueError when the
-    clone or a version is unreadable."""
+    ns3-image.lock in the clone `repo`, oldest first by full UTC commit time (not
+    by place in the history, which need not be monotonic). Raises ValueError when
+    the clone is shallow (its history may lack the versions a run needs) or a
+    version is unreadable."""
+    shallow = _git(repo, "rev-parse", "--is-shallow-repository")
+    if shallow.returncode == 0 and shallow.stdout.strip() == "true":
+        raise ValueError(
+            f"{repo}: a shallow clone; {NS3_LOCK} needs its whole history "
+            f"(`git -C {repo} fetch --unshallow origin main`, or `make ns3-lock`)"
+        )
     log = _git(repo, "log", "--format=%H %cI", "--", NS3_LOCK)
     if log.returncode:
         raise ValueError(f"{repo}: no git history of {NS3_LOCK} ({log.stderr.strip()})")
@@ -1020,10 +1028,11 @@ def lock_history(repo):
         digest = values.get(NS3_LOCK_KEY, "")
         if text.returncode or not DIGEST.fullmatch(digest):
             raise ValueError(f"{NS3_LOCK}@{commit[:7]}: no {NS3_LOCK_KEY} sha256 digest")
-        out.append((day.date().isoformat(), digest, commit))
+        out.append((day, digest, commit))
     if not out:
         raise ValueError(f"{repo}: {NS3_LOCK} has no version (a clone of swarm-routing/.github?)")
-    return out
+    out.sort(key=lambda v: v[0])  # stable: equal times keep their history order
+    return [(day.date().isoformat(), digest, commit) for day, digest, commit in out]
 
 
 def lock_digests(history, date):
@@ -2106,37 +2115,34 @@ def _lock_self_test(expect, failures, example, arms):
         [] if example["base_image"]["digest"] == old else ["no"],
         None,
     )
-    with tempfile.TemporaryDirectory() as lock_repo:
 
-        def g(*a, when=None):
-            env = {**os.environ, "GIT_COMMITTER_DATE": when or "", "GIT_AUTHOR_DATE": when or ""}
-            r = subprocess.run(
-                [
-                    "git",
-                    "-C",
-                    lock_repo,
-                    "-c",
-                    "user.name=t",
-                    "-c",
-                    "user.email=t@example.invalid",
-                    *a,
-                ],
-                capture_output=True,
-                text=True,
-                env=env,
-            )
-            if r.returncode:
-                failures.append(f"git {a}: {r.stderr}")
+    def g(repo, *a, when=None):
+        env = {**os.environ, "GIT_COMMITTER_DATE": when or "", "GIT_AUTHOR_DATE": when or ""}
+        r = subprocess.run(
+            ["git", "-C", repo, "-c", "user.name=t", "-c", "user.email=t@example.invalid", *a],
+            capture_output=True,
+            text=True,
+            env=env,
+        )
+        if r.returncode:
+            failures.append(f"git {a}: {r.stderr}")
 
-        def lock_at(digest, when):
-            with open(os.path.join(lock_repo, NS3_LOCK), "w", encoding="utf-8") as f:
+    def lock_repo_of(repo, versions):
+        g(repo, "init", "-q", "-b", "main")
+        for digest, when in versions:
+            with open(os.path.join(repo, NS3_LOCK), "w", encoding="utf-8") as f:
                 f.write(f"# the lock\nNS3_VERSION=3.49\n{NS3_LOCK_KEY}={digest}\n")
-            g("add", NS3_LOCK)
-            g("commit", "-q", "-m", "lock", when=when)
+            g(repo, "add", NS3_LOCK)
+            g(repo, "commit", "-q", "-m", "lock", when=when)
 
-        g("init", "-q", "-b", "main")
-        lock_at(old, "2026-11-15T10:00:00+00:00")
-        lock_at(new, "2026-11-25T23:30:00-03:00")  # 2026-11-26 in UTC
+    with tempfile.TemporaryDirectory() as lock_repo:
+        lock_repo_of(
+            lock_repo,
+            [
+                (old, "2026-11-15T10:00:00+00:00"),
+                (new, "2026-11-25T23:30:00-03:00"),  # 2026-11-26 in UTC
+            ],
+        )
         history = lock_history(lock_repo)
         expect(
             "lock history, oldest first, UTC days",
@@ -2219,6 +2225,50 @@ def _lock_self_test(expect, failures, example, arms):
             failures.append("load_lock: no clone was not refused")
         except ValueError as e:
             expect("no lock clone is refused", [str(e)], "no clone of swarm-routing/.github")
+    # A history whose commit times are not monotonic (11-15, 11-25, then 11-20):
+    # the version in force is the latest by UTC time, not the last in history.
+    with tempfile.TemporaryDirectory() as skew:
+        lock_repo_of(
+            skew,
+            [
+                (old, "2026-11-15T10:00:00+00:00"),
+                (new, "2026-11-25T10:00:00+00:00"),
+                (other, "2026-11-20T10:00:00+00:00"),
+            ],
+        )
+        history = lock_history(skew)
+        expect(
+            "a non-monotonic history is ordered by UTC time",
+            [] if [x for _d, x, _c in history] == [old, other, new] else [str(history)],
+            None,
+        )
+        expect(
+            "a non-monotonic history: the latest version before the day",
+            [] if lock_digests(history, "2026-11-26") == {new} else ["no"],
+            None,
+        )
+        expect(
+            "a non-monotonic history: every version on the day",
+            [] if lock_digests(history, "2026-11-20") == {old, other} else ["no"],
+            None,
+        )
+        # A shallow clone shows only its newest version: a run dated before it
+        # would look like it predates the lock. It is refused, not exempted.
+        with tempfile.TemporaryDirectory() as parent:
+            shallow = os.path.join(parent, "shallow")
+            r = subprocess.run(
+                ["git", "clone", "-q", "--depth", "1", f"file://{skew}", shallow],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            if r.returncode:
+                failures.append(f"git clone --depth 1: {r.stderr}")
+            try:
+                load_lock(shallow)
+                failures.append("load_lock: a shallow clone was not refused")
+            except ValueError as e:
+                expect("a shallow lock clone is refused", [str(e)], "a shallow clone")
 
 
 def self_test():

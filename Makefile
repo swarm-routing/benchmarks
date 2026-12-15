@@ -80,12 +80,16 @@ reader: ## fetch the pinned verdict reader (sim-tools) into READER_DIR
 # The history of swarm-routing/.github's ns3-image.lock (#211): validate_run.py
 # checks each run's image against the lock as it stood on the run's date. A
 # blobless clone of .github's main: every commit, file contents fetched on use.
-NS3_LOCK_DIR ?= $(HOME)/.cache/swarm-routing/ns3-image-lock
+# NS3_LOCK_DIR defaults to $NS3_IMAGE_LOCK_REPO, the validator's own default, so
+# `make ns3-lock` and a direct validator run read the same clone; a shallow
+# clone reused here is deepened (the validator refuses one).
+NS3_LOCK_DIR ?= $(or $(NS3_IMAGE_LOCK_REPO),$(HOME)/.cache/swarm-routing/ns3-image-lock)
 export NS3_IMAGE_LOCK_REPO := $(NS3_LOCK_DIR)
 .PHONY: ns3-lock
 ns3-lock: ## fetch the history of swarm-routing/.github's ns3-image.lock into NS3_LOCK_DIR
 	@set -e; [ -d "$(NS3_LOCK_DIR)/.git" ] || { git init -q "$(NS3_LOCK_DIR)" && git -C "$(NS3_LOCK_DIR)" remote add origin https://github.com/swarm-routing/.github; }; \
-	git -C "$(NS3_LOCK_DIR)" fetch -q --filter=blob:none origin main && git -C "$(NS3_LOCK_DIR)" update-ref --no-deref HEAD FETCH_HEAD
+	deep=; [ "$$(git -C "$(NS3_LOCK_DIR)" rev-parse --is-shallow-repository)" != true ] || deep=--unshallow; \
+	git -C "$(NS3_LOCK_DIR)" fetch -q --filter=blob:none $$deep origin main && git -C "$(NS3_LOCK_DIR)" update-ref --no-deref HEAD FETCH_HEAD
 
 # org-sync:begin org-tools
 # The org tooling (check-headers, org-sync): a shallow clone, refreshed to ORG_REF,
