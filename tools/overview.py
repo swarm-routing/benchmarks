@@ -22,8 +22,8 @@ Each row names the run, its date, the protocol's module commit, the base and
 campaign image digests, the ns-3 version, the trigger (the `trigger: ...` line
 of the manifest's notes, or null) and the suite label, if any. OVERVIEW.md is
 latest.json as tables, one per family, with the label next to the numbers,
-after the protocols each suites/<name>.toml admits (#23): a released protocol
-no suite admits is not yet gated and has no number.
+after the protocols each suites/<name>.toml admits now (#23); a released
+verdict stays after its protocol leaves the suites.
 Stdlib only.
 """
 
@@ -127,9 +127,11 @@ def gated(suite_list):
     out = [
         "## Admitted protocols",
         "",
-        "A protocol has numbers here only once a suite admits it, after it clears the",
-        'three gates of golden rule 6 (README "Suites"). A released protocol that no',
-        "suite admits is not yet gated: it has no number in this overview.",
+        "The table lists who the suites admit now, after the three gates of golden",
+        'rule 6 (README "Suites"). A run that pins a suite is checked against that',
+        "suite as it stood then, so its protocol was admitted when it ran. The number",
+        "tables keep every released verdict: a protocol keeps its numbers after it",
+        "leaves the suites.",
         "",
         "| Suite | Reference | Stock arms | Admitted |",
         "|---|---|---|---|",
@@ -359,7 +361,12 @@ def self_test():
             in docs["OVERVIEW.md"],
             True,
         )
-        expect("not yet gated stated", "suite admits is not yet gated" in docs["OVERVIEW.md"], True)
+        expect("current admissions stated", "who the suites admit now" in docs["OVERVIEW.md"], True)
+        expect(
+            "released verdicts kept stated",
+            "a protocol keeps its numbers after it\nleaves the suites." in docs["OVERVIEW.md"],
+            True,
+        )
         _write(
             root,
             "suites/odd.toml",

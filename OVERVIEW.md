@@ -9,9 +9,11 @@ Every number comes from `verdicts/latest.json`; the history is
 
 ## Admitted protocols
 
-A protocol has numbers here only once a suite admits it, after it clears the
-three gates of golden rule 6 (README "Suites"). A released protocol that no
-suite admits is not yet gated: it has no number in this overview.
+The table lists who the suites admit now, after the three gates of golden
+rule 6 (README "Suites"). A run that pins a suite is checked against that
+suite as it stood then, so its protocol was admitted when it ran. The number
+tables keep every released verdict: a protocol keeps its numbers after it
+leaves the suites.
 
 | Suite | Reference | Stock arms | Admitted |
 |---|---|---|---|
