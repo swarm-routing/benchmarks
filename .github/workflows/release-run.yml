@@ -244,12 +244,14 @@ jobs:
           done
           campaign collect "$plan" --out runs
       - name: Record and validate the run
+        timeout-minutes: 5  # a blobless fetch of .github's history (ns3-image.lock, #211)
         env:
           NAME: ${{ matrix.name }}
         run: |
           dir=$(ls -d runs/*-"$NAME")
           python3 -I tools/release_run.py record "$dir" --commit "$GITHUB_SHA"
-          python3 -I tools/validate_run.py check "$dir"
+          make -s ns3-lock NS3_LOCK_DIR="$RUNNER_TEMP/ns3-image-lock"
+          python3 -I tools/validate_run.py check "$dir" --ns3-lock "$RUNNER_TEMP/ns3-image-lock"
           echo "DIR=$dir" >> "$GITHUB_ENV"
       - name: The verdict, the index and the overview (the pinned reader)
         timeout-minutes: 5

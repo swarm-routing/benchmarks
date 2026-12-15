@@ -48,8 +48,11 @@ jobs:
         run: python3 -I tools/release_run.py --self-test
       - name: The example manifest validates
         run: python3 -I tools/validate_run.py manifest schemas/examples/manifest.example.json
-      - name: Every run validates (a directory without a manifest fails)
-        run: python3 -I tools/validate_run.py all
+      - name: Every run validates (a directory without a manifest fails; its image is ns3-image.lock's on its date, #211)
+        timeout-minutes: 5  # a blobless fetch of swarm-routing/.github's history
+        run: |
+          make -s ns3-lock NS3_LOCK_DIR="$RUNNER_TEMP/ns3-image-lock"
+          python3 -I tools/validate_run.py all --ns3-lock "$RUNNER_TEMP/ns3-image-lock"
       - name: Verdicts self-test (#89)
         run: python3 -I tools/verdicts.py --self-test
       - name: Every run's verdict file is the pinned reader's, byte for byte (#89, golden rule 12)
