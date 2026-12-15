@@ -25,7 +25,8 @@ stock = ["olsr"]
 triggers = ["protocol-release"]
 
 # Runner-minutes one plan (one protocol, every family and arm) may take.
-# Provisional (#23): twice what ns3-campaign plan estimated for ARA v0.5.0's
+# The factor is 2x (maintainer decision 2026-12-09, #23): twice what
+# ns3-campaign plan estimated for ARA v0.5.0's
 # plan of this suite, from the recorded runs' ##PERF## rows (cost.py seed), an
 # arm without samples bounded by the slowest known one: <= 590.6 runner-min.
 budget_minutes = 1182
