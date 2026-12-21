@@ -680,7 +680,7 @@ def self_test():
         expect("cli payload", main(["payload", "ns3-release", "{}"]), 1)
         with contextlib.redirect_stdout(io.StringIO()) as buf:
             main(["admitted"])
-        expect("cli admitted", buf.getvalue().splitlines()[-1], "ara\tswarm-routing/ARA")
+        expect("cli admitted", "ara\tswarm-routing/ARA" in buf.getvalue().splitlines(), True)
 
     # record: what `ns3-campaign collect` writes, made a release run.
     url = f"https://github.com/swarm-routing/benchmarks/blob/{_ARA}/suites/global.toml"

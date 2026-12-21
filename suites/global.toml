@@ -79,6 +79,13 @@ subdir = "ns3"
 label = "anchor: written infeasibility verdict"
 evidence = "https://github.com/swarm-routing/ARA/blob/36c820a1b6f2570f2a40991259402e3bc4da5b2f/docs/benchmarks/v0.3.0-anchor.md"
 
+# Admitted with its v0.2.0: v0.1.0 has no ns3/ module to build. The anchor
+# passes (run S, swarm-routing/Termite#5's Amendment 1), so it has no label.
+[admitted.termite]
+repo = "swarm-routing/Termite"
+subdir = "ns3"
+evidence = "https://github.com/swarm-routing/Termite/blob/587c4b9bd4368011b95101900cd162cab1920b87/docs/fidelity.md#anchor-of-record-run-s"
+
 # Each family is one scenario of a run, with exactly these harness parameters.
 [families.grid-rwp]
 parameters = { scenario = "paper", nNodes = 50, time = 300, areaX = 1500, areaY = 300, speed = 20, pause = 30, range = 300, propagation = "range", mobility = "rwp", transport = "udp", diag = true }
