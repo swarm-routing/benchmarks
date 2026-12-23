@@ -578,7 +578,7 @@ def self_test():
     expect(
         "ns3 plans",
         sorted(got),
-        sorted(f"ns3-release-{a}-3-49-optimized-9d86ec5" for a in suite["admitted"]),
+        sorted(f"ns3-release-{a}-3-49-optimized-81374d9" for a in suite["admitted"]),
     )
     refused(
         "ns3 not the suite's",
@@ -611,7 +611,7 @@ def self_test():
     expect(
         "ns3 plans only its suites",
         sorted(got),
-        sorted(f"ns3-release-{a}-3-49-optimized-9d86ec5" for a in suite["admitted"]),
+        sorted(f"ns3-release-{a}-3-49-optimized-81374d9" for a in suite["admitted"]),
     )
     refused(
         "no suite admits it",

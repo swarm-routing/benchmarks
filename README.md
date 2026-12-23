@@ -150,11 +150,11 @@ starts with the first recorded run's setup:
 
 - the families `grid-rwp` and `static-mesh`, on seeds 1–20;
 - AODV as the reference and OLSR as a stock arm, on the org's shared pin:
-  ns3-dev `3.49-optimized-9d86ec5` by digest (maintainer decision 2026-12-08,
+  ns3-dev `3.49-optimized-81374d9` by digest (maintainer decision 2026-12-08,
   swarm-routing/.github#1197). ns-3.49's AODV livelock (AntHocNet#843) is
   handled by the NS3-001 guard in the suite's `harness`, sim-tools at the
   lock's routing-bench build commit;
-- AntHocNet and ARA admitted;
+- AntHocNet, ARA and Termite admitted;
 - every trigger.
 
 More families are added one per PR.

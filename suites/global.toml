@@ -48,8 +48,8 @@ seeds = 20
 # their record; they count as release results after one confirmation run on
 # this pin (the cross-image rule).
 [base_image]
-ref = "ghcr.io/swarm-routing/ns3-dev:3.49-optimized-9d86ec5"
-digest = "sha256:adf4c856ebf6942ebf3006d1cc12e911ef36257f2cfd96492d8a7b44eeb79b6b"
+ref = "ghcr.io/swarm-routing/ns3-dev:3.49-optimized-81374d9"
+digest = "sha256:f951e08bbd995fc6fb6aa8689769d28a9dcb92e9d753cb0ed34b3f5fb778cc90"
 
 # The harness every plan builds: ns3-image.lock's routing-bench
 # (ROUTING_BENCH_REPO at ROUTING_BENCH_BUILD_COMMIT), which carries the NS3-001
@@ -59,7 +59,7 @@ digest = "sha256:adf4c856ebf6942ebf3006d1cc12e911ef36257f2cfd96492d8a7b44eeb79b6
 # commit there instead (tools/release_run.py).
 [harness]
 repo = "swarm-routing/sim-tools"
-commit = "5c2e6b93e85863f29c948f7aff0eeae46e32a251"
+commit = "c0b32385ade735dc4a8cb1bf802e104c4e385713"
 subdir = "ns3/routing-bench"
 
 # A protocol is admitted once it clears the three gates (golden rule 6). An

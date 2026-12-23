@@ -56,8 +56,8 @@ env:
   # The campaign driver: swarm-routing/sim-tools at the first commit with
   # `build --inline` (campaign-image.yml's plan_toml, sim-tools#456), the
   # routing-bench build commit of swarm-routing/.github's ns3-image.lock
-  # (2026-12-08); a release carrying it replaces the pin.
-  SIM_TOOLS_COMMIT: 5c2e6b93e85863f29c948f7aff0eeae46e32a251
+  # (2026-12-23); a release carrying it replaces the pin.
+  SIM_TOOLS_COMMIT: c0b32385ade735dc4a8cb1bf802e104c4e385713
 
 # One release run at a time, none cancelled: a full rerun queues behind the
 # last instead of taking the org's runners from PR CI. `queue: max` keeps up to
