@@ -17,7 +17,7 @@ leaves the suites.
 
 | Suite | Reference | Stock arms | Admitted |
 |---|---|---|---|
-| `global` | aodv | olsr | anthocnet, ara (anchor: written infeasibility verdict) |
+| `global` | aodv | olsr | anthocnet, ara (anchor: written infeasibility verdict), termite |
 | `manet-mobility` | aodv | olsr | anthocnet, ara (anchor: written infeasibility verdict) |
 
 ## grid-rwp
