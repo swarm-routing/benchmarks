@@ -362,7 +362,7 @@ The workflow uploads the plans and prints, with `ns3-campaign plan`, every
 cell each would run. A hand dispatch is a dry run by default (`dry_run`) and
 stops there. A `repository_dispatch`, or a hand dispatch with `dry_run`
 off, then records each plan, one plan after another. The job `run` uses
-swarm-routing/sim-tools' `ns3-campaign`, at the harness commit the lock names, to:
+swarm-routing/sim-tools' `ns3-campaign`, pinned by commit in the workflow, to:
 
 1. build the campaign image from the plan's text (`build --inline`);
 2. dispatch every cell on it by digest, at the plan's cap, and wait for them;

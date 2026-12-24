@@ -18,7 +18,7 @@ name: Release run
 #
 # Unless it is a dry run (workflow_dispatch's dry_run, on by default; a
 # repository_dispatch always records), `run` then records each plan, one after
-# another: swarm-routing/sim-tools' ns3-campaign, at the lock's harness commit, builds the
+# another: swarm-routing/sim-tools' ns3-campaign, pinned below, builds the
 # campaign image from the plan's text (`build --inline`, on the suite's base
 # by digest, golden rule 13: optimized), dispatches every cell there by digest
 # (`dispatch --wait`, at the plan's cap), waits for them and collects
@@ -27,7 +27,9 @@ name: Release run
 # trigger into the notes; validate_run.py checks it; the verdict, the index and
 # the overview are regenerated with the pinned reader; and the org bot opens
 # the run's PR from bot/release-run-<name>, which runs.yml validates and which
-# merges like any PR. A rerun of an unchanged release writes the same plan,
+# merges like any PR. Re-running a failed `run` job takes the plans of this run's artifact; a new
+# plan (every job re-run, or a new dispatch) takes the image and harness
+# ns3-image.lock names then (#244). A rerun of an unchanged plan writes the same run,
 # reuses the same cells by key and records the same bytes (golden rule 5).
 on:
   repository_dispatch:
@@ -50,6 +52,14 @@ on:
 
 permissions:
   contents: read
+
+env:
+  # The campaign driver: swarm-routing/sim-tools at the first commit with
+  # `build --inline` (campaign-image.yml's plan_toml, sim-tools#456); a release
+  # carrying it replaces the pin. It runs with the bot's token, so it is pinned
+  # here, by a reviewed PR of this repository, and does not follow
+  # ns3-image.lock, which names the harness the cells build (#244).
+  SIM_TOOLS_COMMIT: c0b32385ade735dc4a8cb1bf802e104c4e385713
 
 # One release run at a time, none cancelled: a full rerun queues behind the
 # last instead of taking the org's runners from PR CI. `queue: max` keeps up to
@@ -109,8 +119,8 @@ jobs:
             done
           fi
       - name: The org's image and harness (swarm-routing/.github's ns3-image.lock, #244)
-        # Read once: the run job takes this copy from the artifact, so the plans,
-        # the campaign driver and the cells all come from one version of the lock.
+        # Read once, here: the plans pin what it names, and the run job takes the
+        # plans from the artifact, never the lock.
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -126,10 +136,9 @@ jobs:
           python3 -I tools/release_run.py plan --type "$TYPE" --payload "$(cat payload.json)" --out plans --ns3-lock ns3-image.lock "${args[@]}"
           { echo "### Plans for $TYPE"; echo; for f in plans/*.toml; do echo "- \`$(basename "$f")\`"; done; } >> "$GITHUB_STEP_SUMMARY"
           echo "names=$(for f in plans/*.toml; do basename "$f" .toml; done | jq -Rcs 'split("\n") | map(select(length > 0))')" >> "$GITHUB_OUTPUT"
-      - name: The campaign driver (swarm-routing/sim-tools, at the lock's build commit)
+      - name: The campaign driver (swarm-routing/sim-tools, pinned)
         timeout-minutes: 3
         run: |
-          SIM_TOOLS_COMMIT=$(python3 -I tools/release_run.py lock-commit --ns3-lock ns3-image.lock)
           git init -q "$RUNNER_TEMP/sim-tools"
           git -C "$RUNNER_TEMP/sim-tools" fetch -q --depth 1 https://github.com/swarm-routing/sim-tools "$SIM_TOOLS_COMMIT"
           git -C "$RUNNER_TEMP/sim-tools" checkout -q --detach FETCH_HEAD
@@ -150,7 +159,6 @@ jobs:
           path: |
             plans/
             payload.json
-            ns3-image.lock
           retention-days: 7
 
   run:
@@ -183,10 +191,9 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: release-run-plans
-      - name: The campaign driver (swarm-routing/sim-tools, at the lock's build commit)
+      - name: The campaign driver (swarm-routing/sim-tools, pinned)
         timeout-minutes: 3
         run: |
-          SIM_TOOLS_COMMIT=$(python3 -I tools/release_run.py lock-commit --ns3-lock ns3-image.lock)
           git init -q "$RUNNER_TEMP/sim-tools"
           git -C "$RUNNER_TEMP/sim-tools" fetch -q --depth 1 https://github.com/swarm-routing/sim-tools "$SIM_TOOLS_COMMIT"
           git -C "$RUNNER_TEMP/sim-tools" checkout -q --detach FETCH_HEAD

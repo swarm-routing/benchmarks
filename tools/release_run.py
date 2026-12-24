@@ -13,8 +13,6 @@
                                           DIR/<name>.toml, and print each path
   release_run.py admitted [--suite FILE ...]
                                           every protocol a suite admits: <arm> TAB <repo>
-  release_run.py lock-commit --ns3-lock FILE
-                                          the lock's routing-bench build commit
   release_run.py record RUN_DIR --commit SHA
                                           turn the run directory `ns3-campaign
                                           collect` wrote from a plan of this tool
@@ -437,8 +435,6 @@ def main(argv=None):
     pn.add_argument(
         "--cell-workflow", action="append", help="ARM=FILE, the protocol's cell workflow"
     )
-    lc = sub.add_parser("lock-commit")
-    lc.add_argument("--ns3-lock", required=True, help="swarm-routing/.github's ns3-image.lock")
     rc = sub.add_parser("record")
     rc.add_argument("run_dir", help="runs/<date>-<campaign> (only its name is read)")
     rc.add_argument("--commit", required=True, help="the commit of this repo that planned it")
@@ -456,9 +452,6 @@ def main(argv=None):
         if args.cmd == "admitted":
             for arm, repo in sorted(admitted(load_suites(args.suite)).items()):
                 print(f"{arm}\t{repo}")
-            return 0
-        if args.cmd == "lock-commit":
-            print(read_lock(args.ns3_lock)["harness"]["commit"])
             return 0
         if args.cmd == "plan":
             pins = read_lock(args.ns3_lock)
@@ -725,9 +718,6 @@ def self_test():
         lock = os.path.join(tmp, "ns3-image.lock")
         with open(lock, "w", encoding="utf-8") as f:
             f.write(_LOCK)
-        with contextlib.redirect_stdout(io.StringIO()) as buf:
-            main(["lock-commit", "--ns3-lock", lock])
-        expect("cli lock-commit", buf.getvalue(), "2" * 40 + "\n")
         out = os.path.join(tmp, "plans")
         rc = main(
             [
