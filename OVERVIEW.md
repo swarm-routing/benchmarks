@@ -26,6 +26,8 @@ leaves the suites.
 |---|---|---|---|---|---|---|---|---|---|
 | anthocnet | aodv | 20 | +11.55 [+10.44, +12.67] | -200.95 [-259.25, -140.70] | -20.42 [-21.38, -19.46] | PAIRED-IMPROVED | `2026-11-10-anthocnet-aodv-smoke` | `4fe1400` | ns-3 3.48 `3d565ff5b61a` |
 | ara (anchor: written infeasibility verdict) | aodv | 20 | -15.95 [-19.10, -12.79] | -587.30 [-629.45, -542.35] | -28.19 [-29.14, -27.24] | PAIRED-MIXED | `2026-12-02-global-ara-v0-5-0` | `36c820a` | ns-3 3.48 `2e98649adf99` |
+| olsr | aodv | 20 | -12.41 [-13.99, -10.84] | -574.00 [-616.35, -529.70] | -28.75 [-29.73, -27.76] | PAIRED-MIXED | `2026-12-24-protocol-release-termite-v0-2-0` | `` | ns-3 3.49 `babcea1d43b5` |
+| termite | aodv | 20 | -39.70 [-41.71, -37.70] | -325.60 [-426.25, -208.95] | -30.76 [-31.75, -29.76] | PAIRED-MIXED | `2026-12-24-protocol-release-termite-v0-2-0` | `d90276d` | ns-3 3.49 `babcea1d43b5` |
 
 ## static-mesh
 
@@ -33,3 +35,5 @@ leaves the suites.
 |---|---|---|---|---|---|---|---|---|---|
 | anthocnet | aodv | 20 | +3.89 [+2.98, +4.80] | -224.40 [-256.35, -195.40] | -14.32 [-15.70, -12.93] | PAIRED-IMPROVED | `2026-11-10-anthocnet-aodv-smoke` | `4fe1400` | ns-3 3.48 `3d565ff5b61a` |
 | ara (anchor: written infeasibility verdict) | aodv | 20 | +4.75 [+4.07, +5.44] | -228.50 [-260.85, -199.25] | -19.20 [-20.53, -17.87] | PAIRED-IMPROVED | `2026-12-02-global-ara-v0-5-0` | `36c820a` | ns-3 3.48 `2e98649adf99` |
+| olsr | aodv | 20 | +5.26 [+4.58, +5.95] | -228.25 [-260.60, -198.85] | -17.29 [-18.60, -15.98] | PAIRED-IMPROVED | `2026-12-24-protocol-release-termite-v0-2-0` | `` | ns-3 3.49 `babcea1d43b5` |
+| termite | aodv | 20 | -41.20 [-44.80, -37.59] | -218.20 [-250.80, -188.70] | -17.64 [-19.02, -16.26] | PAIRED-MIXED | `2026-12-24-protocol-release-termite-v0-2-0` | `d90276d` | ns-3 3.49 `babcea1d43b5` |
