@@ -69,14 +69,16 @@ What a full check enforces:
 
 What a suite check enforces (suites/<name>.toml, ADR-0002 item 3): exactly the
 keys schema_version (1), name (the file's), reference, first_seed, seeds (>= 20),
-base_image (an immutable -optimized-<sha7> ref and its digest), admitted (the
+admitted (the
 protocols other than the reference: each its repo, and optionally subdir or
 install; a label needs its evidence URL) and
 families (each exactly its parameters); a suite under suites/ also its
-budget_minutes (runner-minutes per plan, > 0), triggers (the release
-triggers that run it) and harness (the routing-bench repo, commit and subdir
-every plan builds), which a version a run pinned may lack; optionally stock
-(arms every scenario runs besides the reference, neither it nor admitted).
+budget_minutes (runner-minutes per plan, > 0) and triggers (the release
+triggers that run it), which a version a run pinned may lack; optionally stock
+(arms every scenario runs besides the reference, neither it nor admitted). Only
+a version a run pinned may name its base_image (an immutable -optimized-<sha7>
+ref and its digest) and harness (the routing-bench repo, commit and subdir):
+since #244 both come from ns3-image.lock when a plan is written.
 
 What a legacy check enforces (legacy/<source>/<cell>/, ADR-0003): the manifest
 against schemas/legacy-manifest.schema.json; the directory holds exactly the
@@ -775,7 +777,6 @@ SUITE_KEYS = {
     "reference",
     "first_seed",
     "seeds",
-    "base_image",
     "admitted",
     "families",
 }
@@ -783,7 +784,10 @@ SUITE_KEYS = {
 # besides the reference. Required of a suite that plans release runs (suites/
 # today), optional in a version a run pinned before they existed (#23).
 SUITE_OPTIONAL = {"stock"}
-SUITE_PLANNING = {"budget_minutes", "triggers", "harness"}
+SUITE_PLANNING = {"budget_minutes", "triggers"}
+# Only in a version a run pinned before #244: a suite under suites/ takes both
+# from ns3-image.lock when its plan is written (tools/release_run.py).
+SUITE_PAST = {"base_image", "harness"}
 HARNESS_KEYS = {"repo", "commit", "subdir"}
 SUITE_TRIGGERS = ("protocol-release", "ns3-release", "tool-release")
 
@@ -798,8 +802,10 @@ def suite_errors(s, name, planning=True):
     repo; False checks a version a run pinned, which may predate `repo`."""
     need = SUITE_KEYS | (SUITE_PLANNING if planning else set())
     errs = [f"{k}: missing" for k in sorted(need - set(s))]
-    known = SUITE_KEYS | SUITE_OPTIONAL | SUITE_PLANNING
+    known = SUITE_KEYS | SUITE_OPTIONAL | SUITE_PLANNING | SUITE_PAST
     errs += [f"{k}: not a suite key" for k in sorted(set(s) - known)]
+    if planning:
+        errs += [f"{k}: comes from ns3-image.lock (#244)" for k in sorted(set(s) & SUITE_PAST)]
     if errs:
         return errs
     if s["schema_version"] != 1:
@@ -847,8 +853,10 @@ def suite_errors(s, name, planning=True):
             errs.append(f"stock: {a} is the reference arm")
         elif isinstance(s["admitted"], dict) and a in s["admitted"]:
             errs.append(f"stock: {a} is also admitted")
-    base = s["base_image"]
-    if not isinstance(base, dict) or set(base) != {"ref", "digest"}:
+    base = s.get("base_image")
+    if "base_image" not in s:
+        pass  # the lock's, which every run is checked against (lock_errors)
+    elif not isinstance(base, dict) or set(base) != {"ref", "digest"}:
         errs.append("base_image: needs exactly ref and digest")
     elif not all(isinstance(base[k], str) for k in ("ref", "digest")):
         errs.append("base_image: ref and digest are strings")
@@ -947,7 +955,7 @@ def run_suite_errors(m, repo=REPO):
     errs = [f"{where}: {e}" for e in suite_errors(s, name, planning=False)]
     if errs:
         return errs
-    for k in ("ref", "digest"):
+    for k in ("ref", "digest") if "base_image" in s else ():
         if m["base_image"][k] != s["base_image"][k]:
             errs.append(f"{where}: base_image.{k} is not the suite's {s['base_image'][k]}")
     want = list(range(s["first_seed"], s["first_seed"] + s["seeds"]))
@@ -1951,8 +1959,15 @@ def _suite_text(m, families):
 def _suite_self_test(expect, failures, example, arms, seeds):
     """Suites: the shape of each file, and a run against the version it pins."""
     sc = example["scenarios"][0]
-    good = tomllib.loads(_suite_text(example, {sc["name"]: sc["parameters"]}))
+    past = tomllib.loads(_suite_text(example, {sc["name"]: sc["parameters"]}))
+    good = {k: v for k, v in past.items() if k not in SUITE_PAST}
     expect("suite shape", suite_errors(good, "global"), None)
+    expect("a pinned suite with its image", suite_errors(past, "global", planning=False), None)
+    expect(
+        "a planning suite with its image",
+        suite_errors(past, "global"),
+        "base_image: comes from ns3-image.lock",
+    )
     expect("suite named after its file", suite_errors(good, "other"), "is not the file's name")
     for key, value, needle in (
         ("seeds", 10, ">= 20"),
@@ -1982,7 +1997,8 @@ def _suite_self_test(expect, failures, example, arms, seeds):
         ("harness", {"repo": "a/b", "commit": "e" * 40}, "harness: needs exactly"),
     ):
         bad = {**good, key: value}
-        expect(f"suite {key} {value!r}", suite_errors(bad, "global"), needle)
+        errs = suite_errors(bad, "global", planning=key not in SUITE_PAST)
+        expect(f"suite {key} {value!r}", errs, needle)
     # A version a run pinned before `repo` existed (9cdc86c's empty entries)
     # stays valid for that run; a planning suite still needs every repo.
     early = {**good, "admitted": {"ara": {}}}
@@ -1993,7 +2009,7 @@ def _suite_self_test(expect, failures, example, arms, seeds):
     expect("suite with stock", suite_errors({**good, "stock": ["olsr"]}, "global"), None)
     # A version pinned before budget_minutes and triggers (#23) stays valid for
     # its run; a suite that plans release runs needs both.
-    old = {k: v for k, v in good.items() if k not in ("budget_minutes", "triggers", "harness")}
+    old = {k: v for k, v in good.items() if k not in ("budget_minutes", "triggers")}
     expect("a pinned suite without budget", suite_errors(old, "global", planning=False), None)
     expect(
         "a planning suite without budget", suite_errors(old, "global"), "budget_minutes: missing"

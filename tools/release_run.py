@@ -5,7 +5,7 @@
 
   release_run.py payload TYPE JSON       validate one trigger's payload; prints it
                                           normalized (one line of JSON)
-  release_run.py plan --type TYPE --payload JSON --out DIR
+  release_run.py plan --type TYPE --payload JSON --out DIR --ns3-lock FILE
                      [--suite FILE ...]
                      [--release ARM=TAG@COMMIT ...] [--cell-workflow ARM=FILE ...]
                                           write one ns3-campaign plan per suite and
@@ -13,6 +13,8 @@
                                           DIR/<name>.toml, and print each path
   release_run.py admitted [--suite FILE ...]
                                           every protocol a suite admits: <arm> TAB <repo>
+  release_run.py lock-commit --ns3-lock FILE
+                                          the lock's routing-bench build commit
   release_run.py record RUN_DIR --commit SHA
                                           turn the run directory `ns3-campaign
                                           collect` wrote from a plan of this tool
@@ -23,7 +25,11 @@
   release_run.py --self-test
 
 The suites are every suites/<name>.toml (or each --suite); a trigger plans
-every suite whose `triggers` names it (#23).
+every suite whose `triggers` names it (#23). A suite names no base image and no
+harness: both are read when a plan is written from swarm-routing/.github's
+ns3-image.lock (--ns3-lock), the image validate_run.py requires of a run that
+day (#211), so a lock bump leaves no suite behind (#244). The plan, and so the
+run's manifest, pins what was read.
 
 Trigger types and their payloads (repository_dispatch client_payload):
   protocol-release  {"repository": "owner/repo", "tag": "vX.Y.Z", "commit": <40 hex>}
@@ -34,12 +40,11 @@ Trigger types and their payloads (repository_dispatch client_payload):
   tool-release      {"repository": "owner/repo", "tag": "vX.Y.Z", "commit": <40 hex>}
                     both rerun each suite for every protocol it admits at its latest
                     release, given as --release ARM=TAG@COMMIT (the workflow
-                    resolves them). An ns-3 release runs only once the suite's
-                    base_image names it: the suite is bumped by its own PR first,
-                    so a run never leaves its suite's image. A tool release
-                    replaces the routing-bench (harness) dependency's repository
-                    and commit; any other trigger puts it at the suite's
-                    `harness` (ns3-image.lock's, with the NS3-001 guard).
+                    resolves them). An ns-3 release runs only once ns3-image.lock
+                    names it, so a run never leaves the org's image. A tool
+                    release replaces the routing-bench (harness) dependency's
+                    repository and commit; any other trigger puts it at the
+                    lock's (with the NS3-001 guard).
 
 Each protocol's dependencies (swarm-core, routing-bench, ...) are read from its
 cell workflow at the released commit (--cell-workflow ARM=FILE): the
@@ -84,6 +89,7 @@ MODULE = re.compile(
 )
 RELEASE = re.compile(r"^([A-Za-z][A-Za-z0-9_-]*)=(v[^@\s]+)@([0-9a-f]{40})$")
 HARNESS_DEP = "routing-bench"
+HARNESS_SUBDIR = "ns3/routing-bench"
 # tools/validate_run.py SUITE_URL: the suite file at a commit of this repository.
 SUITE_URL = re.compile(
     r"^https://github\.com/swarm-routing/benchmarks/blob/[0-9a-f]{40}/"
@@ -159,6 +165,47 @@ def _flag(key, value):
     return f"--{key}={value}"
 
 
+def lock_pins(text):
+    """The base image and harness swarm-routing/.github's ns3-image.lock names."""
+    v = dict(
+        ln.split("=", 1)
+        for ln in text.splitlines()
+        if "=" in ln and not ln.lstrip().startswith("#")
+    )
+
+    def get(key, pattern):
+        got = v.get(key, "")
+        if not pattern.fullmatch(got):
+            raise Refused(f"ns3-image.lock: {key} {got!r} is missing or malformed")
+        return got
+
+    revision = get("IMAGE_OPTIMIZED_REVISION", COMMIT)
+    ref = f"{v.get('NS3_IMAGE_REPO')}:{v.get('NS3_VERSION')}-optimized-{revision[:7]}"
+    if not BASE_REF.fullmatch(ref):
+        raise Refused(f"ns3-image.lock: {ref} is not an ns3-dev optimized tag")
+    return {
+        "base_image": {"ref": ref, "digest": get("IMAGE_OPTIMIZED_DIGEST", DIGEST)},
+        "harness": {
+            "repo": get("ROUTING_BENCH_REPO", REPOSITORY),
+            "commit": get("ROUTING_BENCH_BUILD_COMMIT", COMMIT),
+            "subdir": HARNESS_SUBDIR,
+        },
+    }
+
+
+def read_lock(path):
+    with open(path, encoding="utf-8") as f:
+        return lock_pins(f.read())
+
+
+def pinned(suite, pins):
+    """`suite` with the lock's image and harness; a suite with its own is refused."""
+    own = sorted(set(pins) & set(suite))
+    if own:
+        raise Refused(f"suite {suite['name']}: {', '.join(own)} comes from ns3-image.lock (#244)")
+    return {**suite, **pins}
+
+
 def _spec(name, repo, commit, subdir):
     return f"{name}={repo}@{commit}" + (f":{subdir}" if subdir else "")
 
@@ -168,9 +215,7 @@ def plan_text(suite, arm, release, deps, name, trigger):
     entry = suite["admitted"][arm]
     base = BASE_REF.match(suite["base_image"]["ref"])
     if not base:
-        raise Refused(
-            f"suite base_image {suite['base_image']['ref']} is not an ns3-dev optimized tag"
-        )
+        raise Refused(f"base image {suite['base_image']['ref']} is not an ns3-dev optimized tag")
     tag, commit = release
     lines = [
         f"# Generated by tools/release_run.py from suites/{suite['name']}.toml (#24).",
@@ -226,8 +271,8 @@ def plans(suite, kind, payload, releases, workflows):
             for k in ("ref", "digest"):
                 if payload[k] != suite["base_image"][k]:
                     raise Refused(
-                        f"payload {k} is not the suite's base_image.{k}: bump "
-                        f"suites/{suite['name']}.toml by its own PR first"
+                        f"payload {k} is not ns3-image.lock's {suite['base_image'][k]}: bump "
+                        "the lock in swarm-routing/.github first"
                     )
             subject = payload["ref"].rsplit(":", 1)[1]
         else:
@@ -240,14 +285,14 @@ def plans(suite, kind, payload, releases, workflows):
             raise Refused(f"no --cell-workflow for {arm}")
         deps = cell_dependencies(workflows[arm])
         hits = [d for d in deps if d["name"] == HARNESS_DEP]
-        if (kind == "tool-release" or "harness" in suite) and not hits:
+        if not hits:
             raise Refused(f"{arm}'s cell workflow has no {HARNESS_DEP} dependency")
         if kind == "tool-release":
             hits[0].update(repo=payload["repository"], commit=payload["commit"])
-        elif "harness" in suite:
-            # The suite's harness, not the release's own pin: a protocol
+        else:
+            # The lock's harness, not the release's own pin: a protocol
             # released before ns3-image.lock's harness (its NS3-001 guard) still
-            # runs on the suite's image with that guard (#23).
+            # runs on the lock's image with that guard (#23).
             hits[0].update({k: suite["harness"][k] for k in ("repo", "commit", "subdir")})
         trigger = f"{kind} " + " ".join(f"{k}={payload[k]}" for k in sorted(payload))
         prefix = "" if suite["name"] == "global" else f"{suite['name']}-"
@@ -386,11 +431,14 @@ def main(argv=None):
     pn.add_argument("--type", required=True)
     pn.add_argument("--payload", required=True)
     pn.add_argument("--out", required=True)
+    pn.add_argument("--ns3-lock", required=True, help="swarm-routing/.github's ns3-image.lock")
     pn.add_argument("--suite", action="append", help="a suite file (default: every suite)")
     pn.add_argument("--release", action="append", help="ARM=TAG@COMMIT (ns3- and tool-release)")
     pn.add_argument(
         "--cell-workflow", action="append", help="ARM=FILE, the protocol's cell workflow"
     )
+    lc = sub.add_parser("lock-commit")
+    lc.add_argument("--ns3-lock", required=True, help="swarm-routing/.github's ns3-image.lock")
     rc = sub.add_parser("record")
     rc.add_argument("run_dir", help="runs/<date>-<campaign> (only its name is read)")
     rc.add_argument("--commit", required=True, help="the commit of this repo that planned it")
@@ -409,8 +457,12 @@ def main(argv=None):
             for arm, repo in sorted(admitted(load_suites(args.suite)).items()):
                 print(f"{arm}\t{repo}")
             return 0
+        if args.cmd == "lock-commit":
+            print(read_lock(args.ns3_lock)["harness"]["commit"])
+            return 0
         if args.cmd == "plan":
-            suites = load_suites(args.suite)
+            pins = read_lock(args.ns3_lock)
+            suites = [pinned(s, pins) for s in load_suites(args.suite)]
             releases = {}
             for arm, value in _pairs(args.release, "--release").items():
                 m = RELEASE.match(f"{arm}={value}")
@@ -461,6 +513,16 @@ _ARGS = (
 )
 
 
+_LOCK = f"""# a comment, KEY=x
+NS3_VERSION=3.49
+NS3_IMAGE_REPO=ghcr.io/swarm-routing/ns3-dev
+IMAGE_OPTIMIZED_DIGEST=sha256:{"1" * 64}
+IMAGE_OPTIMIZED_REVISION=81374d9{"0" * 33}
+ROUTING_BENCH_REPO=swarm-routing/sim-tools
+ROUTING_BENCH_BUILD_COMMIT={"2" * 40}
+"""
+
+
 def self_test():
     failures = []
 
@@ -478,7 +540,31 @@ def self_test():
         failures.append(f"{name}: not refused")
 
     with open(GLOBAL_SUITE, "rb") as f:
-        suite = tomllib.load(f)
+        unpinned = tomllib.load(f)
+    pins = lock_pins(_LOCK)
+    expect(
+        "lock pins",
+        pins,
+        {
+            "base_image": {
+                "ref": "ghcr.io/swarm-routing/ns3-dev:3.49-optimized-81374d9",
+                "digest": "sha256:" + "1" * 64,
+            },
+            "harness": {
+                "repo": "swarm-routing/sim-tools",
+                "commit": "2" * 40,
+                "subdir": "ns3/routing-bench",
+            },
+        },
+    )
+    for key in ("IMAGE_OPTIMIZED_DIGEST", "ROUTING_BENCH_BUILD_COMMIT", "NS3_VERSION"):
+        refused(
+            f"a lock without {key}",
+            lambda key=key: lock_pins(_LOCK.replace(key, "X")),
+            "ns3-image.lock: ",
+        )
+    suite = pinned(unpinned, pins)
+    refused("a suite with its own image", lambda: pinned(suite, pins), "comes from ns3-image.lock")
     pr = {"repository": "swarm-routing/ARA", "tag": "v0.5.0", "commit": _ARA}
     expect("protocol payload", payload_errors("protocol-release", pr), [])
     expect("unknown type", payload_errors("x", pr)[0].startswith("type 'x'"), True)
@@ -536,20 +622,13 @@ def self_test():
     expect("plan seeds", (plan["seeds"], plan["first_seed"]), (20, 1))
     h = suite["harness"]
     expect(
-        "plan modules: the suite's harness, not the release's",
+        "plan modules: the lock's harness, not the release's",
         plan["modules"],
         [
             f"ara=swarm-routing/ARA@{_ARA}:ns3",
             _CORE,
             _spec(HARNESS_DEP, h["repo"], h["commit"], h["subdir"]),
         ],
-    )
-    bare = {k: v for k, v in suite.items() if k != "harness"}
-    got_bare = plans(bare, "protocol-release", pr, {}, {"ara": _WORKFLOW})
-    expect(
-        "no suite harness: the release's own",
-        tomllib.loads(got_bare["protocol-release-ara-v0-5-0"])["modules"][2],
-        _BENCH,
     )
     expect("plan grid-rwp", plan["cells"]["grid-rwp"]["args"], _ARGS.format(30))
     expect("plan static-mesh", plan["cells"]["static-mesh"]["args"], _ARGS.format(300))
@@ -581,9 +660,9 @@ def self_test():
         sorted(f"ns3-release-{a}-3-49-optimized-81374d9" for a in suite["admitted"]),
     )
     refused(
-        "ns3 not the suite's",
+        "ns3 not the lock's",
         lambda: plans(suite, "ns3-release", {**ns3, "digest": "sha256:" + "0" * 64}, every, flows),
-        "bump",
+        "bump the lock",
     )
     refused(
         "ns3 missing release",
@@ -593,7 +672,7 @@ def self_test():
 
     # Every suite (#23): a protocol release plans each suite admitting it, an
     # ns-3 release only the suites whose triggers name it.
-    every_suite = load_suites(None)
+    every_suite = [pinned(s, pins) for s in load_suites(None)]
     names = {x["name"] for x in every_suite}
     expect("suites", {"global", "manet-mobility"} <= names, True)
     got = all_plans(every_suite, "protocol-release", pr, {}, {"ara": _WORKFLOW})
@@ -643,6 +722,12 @@ def self_test():
         wf = os.path.join(tmp, "cell.yml")
         with open(wf, "w", encoding="utf-8") as f:
             f.write(_WORKFLOW)
+        lock = os.path.join(tmp, "ns3-image.lock")
+        with open(lock, "w", encoding="utf-8") as f:
+            f.write(_LOCK)
+        with contextlib.redirect_stdout(io.StringIO()) as buf:
+            main(["lock-commit", "--ns3-lock", lock])
+        expect("cli lock-commit", buf.getvalue(), "2" * 40 + "\n")
         out = os.path.join(tmp, "plans")
         rc = main(
             [
@@ -655,6 +740,8 @@ def self_test():
                 out,
                 "--suite",
                 GLOBAL_SUITE,
+                "--ns3-lock",
+                lock,
                 "--cell-workflow",
                 f"ara={wf}",
             ]
@@ -671,6 +758,8 @@ def self_test():
                     json.dumps(ns3),
                     "--out",
                     out,
+                    "--ns3-lock",
+                    lock,
                     "--release",
                     "ara=1.0@x",
                 ]

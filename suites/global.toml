@@ -10,8 +10,8 @@
 # A run is recorded against this suite by pinning it: its manifest's
 # preregistration is the URL of this file at a commit of main,
 #   https://github.com/swarm-routing/benchmarks/blob/<commit>/suites/global.toml
-# and tools/validate_run.py then checks the run against that version: the base
-# image, the seeds, one scenario per family with the family's parameters, the
+# and tools/validate_run.py then checks the run against that version: the
+# seeds, one scenario per family with the family's parameters, the
 # reference arm in every scenario and every other arm admitted. A family added
 # later never invalidates a merged run.
 
@@ -42,25 +42,15 @@ budget_minutes = 158
 first_seed = 1
 seeds = 20
 
-# The org's shared pin (maintainer decision 2026-12-08, swarm-routing/.github
-# #1197; swarm-routing/.github's ns3-image.lock): ns-3.49 optimized, by its
-# immutable tag and digest, read from the registry. Runs recorded on 3.48 keep
-# their record; they count as release results after one confirmation run on
-# this pin (the cross-image rule).
-[base_image]
-ref = "ghcr.io/swarm-routing/ns3-dev:3.49-optimized-81374d9"
-digest = "sha256:f951e08bbd995fc6fb6aa8689769d28a9dcb92e9d753cb0ed34b3f5fb778cc90"
-
-# The harness every plan builds: ns3-image.lock's routing-bench
-# (ROUTING_BENCH_REPO at ROUTING_BENCH_BUILD_COMMIT), which carries the NS3-001
-# guard against ns-3.49's AODV livelock (AntHocNet#843). It replaces the
-# routing-bench line of the released protocol's own cell workflow, so a release
-# older than the guard still runs with it; a tool release puts the tool's
-# commit there instead (tools/release_run.py).
-[harness]
-repo = "swarm-routing/sim-tools"
-commit = "c0b32385ade735dc4a8cb1bf802e104c4e385713"
-subdir = "ns3/routing-bench"
+# No base image and no harness here: every plan takes both from
+# swarm-routing/.github's ns3-image.lock when it is written (#244;
+# tools/release_run.py), the org's shared pin (maintainer decision 2026-12-08,
+# swarm-routing/.github#1197), and the run's manifest pins what was used. The
+# harness replaces the routing-bench line of the released protocol's own cell
+# workflow, so a release older than its NS3-001 guard (ns-3.49's AODV livelock,
+# AntHocNet#843) still runs with it; a tool release puts the tool's commit there
+# instead. Runs recorded on 3.48 keep their record; they count as release
+# results after one confirmation run on the lock's image (the cross-image rule).
 
 # A protocol is admitted once it clears the three gates (golden rule 6). An
 # anchor that ends in a written infeasibility verdict counts as cleared
