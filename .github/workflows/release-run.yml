@@ -131,6 +131,10 @@ jobs:
           git init -q "$RUNNER_TEMP/sim-tools"
           git -C "$RUNNER_TEMP/sim-tools" fetch -q --depth 1 https://github.com/swarm-routing/sim-tools "$SIM_TOOLS_COMMIT"
           git -C "$RUNNER_TEMP/sim-tools" checkout -q --detach FETCH_HEAD
+      - name: Seed the cost model from the recorded runs
+        # The cells' ##PERF## rows (cost.py): without a sample every cost is
+        # unknown, and `dispatch` refuses a plan that has a budget.
+        run: PYTHONPATH="$RUNNER_TEMP/sim-tools/python" python3 -P -m ns3_tool.cost seed runs --append
       - name: What each plan would run (the dry run)
         run: |
           for f in plans/*.toml; do
@@ -182,6 +186,10 @@ jobs:
           git init -q "$RUNNER_TEMP/sim-tools"
           git -C "$RUNNER_TEMP/sim-tools" fetch -q --depth 1 https://github.com/swarm-routing/sim-tools "$SIM_TOOLS_COMMIT"
           git -C "$RUNNER_TEMP/sim-tools" checkout -q --detach FETCH_HEAD
+      - name: Seed the cost model from the recorded runs
+        # The cells' ##PERF## rows (cost.py): without a sample every cost is
+        # unknown, and `dispatch` refuses a plan that has a budget.
+        run: PYTHONPATH="$RUNNER_TEMP/sim-tools/python" python3 -P -m ns3_tool.cost seed runs --append
       # ns3-campaign reads GH_TOKEN. An App installation token lasts an hour and
       # this job may take most of six, so a fresh bot token is minted right
       # before each write (the image dispatch, the cell dispatches, the push and
