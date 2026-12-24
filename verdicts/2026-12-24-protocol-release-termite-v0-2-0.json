@@ -1,0 +1,117 @@
+{
+  "schema_version": 1,
+  "run": "2026-12-24-protocol-release-termite-v0-2-0",
+  "reader": {
+    "repo": "swarm-routing/sim-tools",
+    "tag": "v1.2.0",
+    "commit": "8c1a9b36d1aa4f20242b24b8692c69256b1f8564",
+    "function": "ns3_tool.bench_parse.paired_stats"
+  },
+  "reference": "aodv",
+  "comparisons": [
+    {
+      "scenario": "grid-rwp",
+      "arm": "termite",
+      "n": 20,
+      "metrics": {
+        "pdr": {
+          "delta": -39.705,
+          "ci95_lo": -41.7050834319,
+          "ci95_hi": -37.7049165681,
+          "p": 1.90734863281e-06
+        },
+        "delay99": {
+          "delta": -325.6,
+          "ci95_lo": -426.25,
+          "ci95_hi": -208.95,
+          "p": 8.20159912109e-05
+        },
+        "nrl": {
+          "delta": -30.757,
+          "ci95_lo": -31.7538737999,
+          "ci95_hi": -29.7601262001,
+          "p": 1.90734863281e-06
+        }
+      },
+      "verdict": "PAIRED-MIXED"
+    },
+    {
+      "scenario": "grid-rwp",
+      "arm": "olsr",
+      "n": 20,
+      "metrics": {
+        "pdr": {
+          "delta": -12.415,
+          "ci95_lo": -13.9927911264,
+          "ci95_hi": -10.8372088736,
+          "p": 9.55574483908e-05
+        },
+        "delay99": {
+          "delta": -574.0,
+          "ci95_lo": -616.35,
+          "ci95_hi": -529.7,
+          "p": 9.55574483908e-05
+        },
+        "nrl": {
+          "delta": -28.7475,
+          "ci95_lo": -29.7333286973,
+          "ci95_hi": -27.7616713027,
+          "p": 1.90734863281e-06
+        }
+      },
+      "verdict": "PAIRED-MIXED"
+    },
+    {
+      "scenario": "static-mesh",
+      "arm": "termite",
+      "n": 20,
+      "metrics": {
+        "pdr": {
+          "delta": -41.195,
+          "ci95_lo": -44.8021219452,
+          "ci95_hi": -37.5878780548,
+          "p": 1.90734863281e-06
+        },
+        "delay99": {
+          "delta": -218.2,
+          "ci95_lo": -250.8,
+          "ci95_hi": -188.7,
+          "p": 9.54233081282e-05
+        },
+        "nrl": {
+          "delta": -17.638,
+          "ci95_lo": -19.0197751766,
+          "ci95_hi": -16.2562248234,
+          "p": 1.90734863281e-06
+        }
+      },
+      "verdict": "PAIRED-MIXED"
+    },
+    {
+      "scenario": "static-mesh",
+      "arm": "olsr",
+      "n": 20,
+      "metrics": {
+        "pdr": {
+          "delta": 5.265,
+          "ci95_lo": 4.58149511793,
+          "ci95_hi": 5.94850488207,
+          "p": 9.52893106866e-05
+        },
+        "delay99": {
+          "delta": -228.25,
+          "ci95_lo": -260.6,
+          "ci95_hi": -198.85,
+          "p": 9.55574483908e-05
+        },
+        "nrl": {
+          "delta": -17.292,
+          "ci95_lo": -18.6023950149,
+          "ci95_hi": -15.9816049851,
+          "p": 1.90734863281e-06
+        }
+      },
+      "verdict": "PAIRED-IMPROVED"
+    }
+  ]
+}
