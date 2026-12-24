@@ -48,6 +48,8 @@ Update 2026-12-02 (#23): the global suite exists, minimal, as `suites/global.tom
 
 Update 2026-12-02 (#24, slice 1): `release-run.yml` takes the three triggers and writes the campaign plans from the global suite (`tools/release_run.py`). The trigger is recorded in the plan's header and the manifest's `notes`, so no manifest field is added. Dispatch and the run PR are still to come.
 
+Update 2026-12-24 (#244): a suite no longer names its base image or harness. `tools/release_run.py` reads both from swarm-routing/.github's `ns3-image.lock` when it writes a plan, so a lock bump leaves no suite stale; the run's manifest still pins what was used, and `validate_run.py` still requires the image the lock named on the run's date (#211).
+
 ## Consequences
 
 - A protocol's published number always traces to a release tag, an image digest and a recorded run here. A number measured on a branch is never published as the protocol's result.

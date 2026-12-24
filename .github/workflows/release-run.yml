@@ -6,8 +6,7 @@ name: Release run
 # (#24, #23, ADR-0002 item 2; suites/global.toml takes all three):
 #   - protocol-release {repository, tag, commit}: that protocol's cells;
 #   - ns3-release {ref, digest}: every admitted protocol at its latest release,
-#     once suites/global.toml's base_image names that image (bumped by its own
-#     PR first);
+#     once swarm-routing/.github's ns3-image.lock names that image;
 #   - tool-release {repository, tag, commit}: every admitted protocol at its
 #     latest release, with the harness (routing-bench) at the tool's commit.
 # The payload comes as repository_dispatch's client_payload, or by hand
@@ -28,7 +27,9 @@ name: Release run
 # trigger into the notes; validate_run.py checks it; the verdict, the index and
 # the overview are regenerated with the pinned reader; and the org bot opens
 # the run's PR from bot/release-run-<name>, which runs.yml validates and which
-# merges like any PR. A rerun of an unchanged release writes the same plan,
+# merges like any PR. Re-running a failed `run` job takes the plans of this run's artifact; a new
+# plan (every job re-run, or a new dispatch) takes the image and harness
+# ns3-image.lock names then (#244). A rerun of an unchanged plan writes the same run,
 # reuses the same cells by key and records the same bytes (golden rule 5).
 on:
   repository_dispatch:
@@ -54,9 +55,10 @@ permissions:
 
 env:
   # The campaign driver: swarm-routing/sim-tools at the first commit with
-  # `build --inline` (campaign-image.yml's plan_toml, sim-tools#456), the
-  # routing-bench build commit of swarm-routing/.github's ns3-image.lock
-  # (2026-12-23); a release carrying it replaces the pin.
+  # `build --inline` (campaign-image.yml's plan_toml, sim-tools#456); a release
+  # carrying it replaces the pin. It runs with the bot's token, so it is pinned
+  # here, by a reviewed PR of this repository, and does not follow
+  # ns3-image.lock, which names the harness the cells build (#244).
   SIM_TOOLS_COMMIT: c0b32385ade735dc4a8cb1bf802e104c4e385713
 
 # One release run at a time, none cancelled: a full rerun queues behind the
@@ -116,13 +118,22 @@ jobs:
                 "repos/$repo/contents/.github/workflows/benchmark-cell.yml?ref=$commit" > "cell-workflows/$arm.yml"
             done
           fi
+      - name: The org's image and harness (swarm-routing/.github's ns3-image.lock, #244)
+        # Read once, here: the plans pin what it names, and the run job takes the
+        # plans from the artifact, never the lock.
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api -H 'Accept: application/vnd.github.raw' \
+            'repos/swarm-routing/.github/contents/ns3-image.lock?ref=main' > ns3-image.lock
+          { echo "### ns3-image.lock"; echo; echo '```'; grep -v '^#' ns3-image.lock; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: The campaign plans, from suites/
         id: plans
         run: |
           args=()
           for f in cell-workflows/*.yml; do args+=(--cell-workflow "$(basename "$f" .yml)=$f"); done
           while read -r r; do [ -n "$r" ] && args+=(--release "$r"); done < releases.txt
-          python3 -I tools/release_run.py plan --type "$TYPE" --payload "$(cat payload.json)" --out plans "${args[@]}"
+          python3 -I tools/release_run.py plan --type "$TYPE" --payload "$(cat payload.json)" --out plans --ns3-lock ns3-image.lock "${args[@]}"
           { echo "### Plans for $TYPE"; echo; for f in plans/*.toml; do echo "- \`$(basename "$f")\`"; done; } >> "$GITHUB_STEP_SUMMARY"
           echo "names=$(for f in plans/*.toml; do basename "$f" .toml; done | jq -Rcs 'split("\n") | map(select(length > 0))')" >> "$GITHUB_OUTPUT"
       - name: The campaign driver (swarm-routing/sim-tools, pinned)

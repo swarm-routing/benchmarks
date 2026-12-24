@@ -36,7 +36,7 @@ verdicts/latest.json, history.json  the overview: latest verdict per protocol x 
 OVERVIEW.md                     latest.json as tables, one per family (generated)
 legacy/<source>/<cell>/         a pre-org cell (ADR-0003): the file a release tag published + manifest.json; never read by verdicts
 legacy/<source>/INDEX.md        the cells of that source, generated from the manifests
-suites/<name>.toml              a suite (ADR-0002): its families, seeds, reference arm, base image and admitted protocols
+suites/<name>.toml              a suite (ADR-0002): its families, seeds, reference arm and admitted protocols
 schemas/                        the manifest schemas (runs, legacy cells) and the marker-line contract versions
 tools/validate_run.py           the validator CI runs on every PR (runs, legacy cells, immutability)
 tools/import_anthocnet.py       imports AntHocNet's committed cells from a release tag into legacy/anthocnet/
@@ -135,25 +135,27 @@ suite pins:
 - its seeds (20 or more);
 - its arms: the reference, the `stock` arms (ns-3's own protocols) that every
   scenario also runs, and the admitted protocols;
-- its base image, by immutable tag and digest;
 - `budget_minutes`, the runner-minutes one plan may take. `ns3-campaign
   dispatch` refuses a plan whose estimated cost is above it;
-- `triggers`, the release triggers that run it (README "Release runs");
-- `harness`, the routing-bench repository, commit and subdir every plan
-  builds: `ns3-image.lock`'s. It replaces the released protocol's own
-  routing-bench line, so a release older than the lock's harness still runs
-  with it (a tool release puts the tool's commit there instead).
+- `triggers`, the release triggers that run it (README "Release runs").
+
+A suite names no base image and no harness (#244). Every plan takes both from
+swarm-routing/.github's `ns3-image.lock` when it is written: the immutable
+`ns3-dev` tag and digest, and the routing-bench build commit. A lock bump
+therefore needs no change here, and the run's manifest pins what was used. The
+lock's harness replaces the released protocol's own routing-bench line, so a
+release older than it still runs with it (a tool release puts the tool's
+commit there instead).
 
 The **global** suite, [`suites/global.toml`](suites/global.toml), measures
 every admitted protocol on every family against the same stock arms. It
 starts with the first recorded run's setup:
 
 - the families `grid-rwp` and `static-mesh`, on seeds 1–20;
-- AODV as the reference and OLSR as a stock arm, on the org's shared pin:
-  ns3-dev `3.49-optimized-81374d9` by digest (maintainer decision 2026-12-08,
-  swarm-routing/.github#1197). ns-3.49's AODV livelock (AntHocNet#843) is
-  handled by the NS3-001 guard in the suite's `harness`, sim-tools at the
-  lock's routing-bench build commit;
+- AODV as the reference and OLSR as a stock arm, on the org's shared pin,
+  `ns3-image.lock` (maintainer decision 2026-12-08, swarm-routing/.github#1197).
+  ns-3.49's AODV livelock (AntHocNet#843) is handled by the NS3-001 guard in
+  the lock's harness;
 - AntHocNet, ARA and Termite admitted;
 - every trigger.
 
@@ -162,8 +164,8 @@ More families are added one per PR.
 A **specialized** suite asks one question of one family. The first is
 [`suites/manet-mobility.toml`](suites/manet-mobility.toml). It covers the
 four manet cells of sim-tools' family catalogue (`paper-base`,
-`sparse-static`, `high-mobility`, `large-scale`), on the global suite's arms,
-seeds and image. Only a protocol release runs it.
+`sparse-static`, `high-mobility`, `large-scale`), on the global suite's arms
+and seeds. Only a protocol release runs it.
 
 Each budget is twice what `ns3-campaign plan` estimated for ARA v0.5.0's
 plan of that suite: the factor is 2× (maintainer decision 2026-12-09, #23).
@@ -191,7 +193,7 @@ A run is recorded against a suite by pinning it: its manifest's
 and the validator reads that version (`git show`, so a clone needs the
 commit) and checks the run against it:
 
-- the base image ref and digest;
+- the base image ref and digest, when that version names one (before #244);
 - the seeds;
 - one scenario per family, with the family's parameters, and no other
   scenario (a run missing a family is refused);
@@ -348,12 +350,11 @@ prefix for the global suite):
 
 - a protocol release runs that protocol, in every suite that admits it;
 - an ns-3 or tool release reruns every admitted protocol at its latest
-  release. An ns-3 release runs only once the suite's `base_image` names it,
-  so the suite is bumped by its own PR first. A tool release puts the harness
+  release. An ns-3 release runs only once `ns3-image.lock` names it. A tool release puts the harness
   (`routing-bench`) at the tool's commit.
 
 Each protocol's dependencies come from the `dependencies: |` block of its
-`benchmark-cell.yml` at the released commit. Each plan pins the suite's base
+`benchmark-cell.yml` at the released commit. Each plan pins `ns3-image.lock`'s
 image by digest. The plan's header records the trigger. Runs queue one at a
 time, none cancelled: `queue: max` keeps up to 100 pending.
 
