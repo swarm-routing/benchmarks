@@ -3,6 +3,7 @@
 - **Status:** accepted (maintainer, 2026-11-12, option A of the [#7 pre-registration](https://github.com/swarm-routing/benchmarks/issues/7#issuecomment-6811996510))
 - **Date:** 2026-11-12
 - **Issue:** #7
+- **Amended:** 2026-12-25 (maintainer, on #56 to #59): schema version 2 with the defect kinds `no-config` and `sd-check`, see [Amendment](#amendment-schema-version-2-2026-12-25)
 
 ## Context
 
@@ -48,8 +49,8 @@ The data cannot be held as runs. Each point breaks a rule of
    published, and its `manifest.json`. `legacy/<source>/INDEX.md` lists them.
    It is generated from the manifests and never edited by hand.
 2. **Its own schema.** `schemas/legacy-manifest.schema.json` has its own
-   `schema_version: 1` and `provenance: "pre-org"`. `manifest.schema.json` v1
-   is unchanged. A legacy manifest records:
+   `schema_version` (1, and 2 since the amendment below) and
+   `provenance: "pre-org"`. `manifest.schema.json` v1 is unchanged. A legacy manifest records:
    - the source repository, the **release tag** and the commit it names, the
      path and the sha256;
    - every `##PROV##` commit with its ref, its run ids and whether it contains
@@ -75,8 +76,8 @@ The data cannot be held as runs. Each point breaks a rule of
    `legacy/` with the ns3-tools readers and labels them pre-org.
 5. **Defects are declared, not hidden.** The validator recomputes the
    defects (`garbled-marker`, `no-prov`, `multi-commit`, `duplicate-seed`,
-   `seeds-below-20`) and the #460 `invalid` entry from the cell and the
-   recorded ancestry, and requires both lists equal. An undeclared defect
+   `seeds-below-20`, and since schema version 2 `no-config` and `sd-check`) and
+   the #460 `invalid` entry from the cell and the recorded ancestry, and requires both lists equal. An undeclared defect
    fails, and so does a stale one. Nothing is dropped and nothing is padded.
 6. **Supersession is carried by the newer record.** A later legacy cell that
    replaces a legacy number names it in its own `supersedes`. A run under
@@ -116,3 +117,43 @@ The data cannot be held as runs. Each point breaks a rule of
     released;
   - `results/campaign/`, which holds aggregates and not marker lines (#7
     acceptance criterion 2), separately.
+
+## Amendment: schema version 2 (2026-12-25)
+
+Four families of AntHocNet v2.6.1 (`sat`, `fanet`, `vanet`, `anchor`) could not be imported, because version 1 has
+no way to declare what their cells lack:
+
+- **No `##CONFIG##` line** (#56). None of the 70 `sat` cells has one: the
+  `isl-grid` harness that ran them does not write it. Their `##RUN##` and
+  `##PROV##` lines record the numbers, arms, seeds and commits.
+- **The `# stddev` check** (#57, #58, #59). `bench_parse` recomputes each
+  `# stddev` value from the `##RUN##` rows and rejects a cell when one is
+  outside its tolerance, since that can mean the columns are read wrongly.
+
+Decision:
+
+1. **`schema_version: 2` adds two defect kinds.** `no-config`: the cell has no
+   `##CONFIG##` line. `sd-check`: a `# stddev` value is not reproduced from the
+   `##RUN##` rows. Nothing else changes.
+2. **Version 1 stays valid.** Merged manifests are immutable (golden rule 10)
+   and none has either defect. A version 1 manifest cannot declare them, and a
+   cell that has one needs version 2. The importer writes version 2.
+3. **Both are recomputed.** `validate_run.py legacy` repeats the check of
+   ns3-tools v0.1.0 `bench_parse` (same rows, same tolerance) and requires the
+   declared defect equal, detail included. The importer also requires
+   `bench_parse` itself to report the failure, so the two cannot drift apart
+   unseen. Any other rejection still refuses the import, unless a
+   `garbled-marker` defect is declared, as before.
+4. **`sd-check` says that the check fails, not why.** The import PR explains
+   the cause for each cell. The six v2.6.1 cells that have it, with the causes
+   known at this decision:
+   - print rounding with 2 seeds: `anchor-ara-p600-pc769`,
+     `fanet-sparse-pc769`;
+   - an arm replaced as one group in a cell that ran in seed slices, so that a
+     slice's `# stddev` line is compared with other seeds:
+     `vanet-main-v230-published`, `vanet-sparse-v230-published`;
+   - an interleaved log that moved rows away from their slice's line:
+     `vanet-main`, `vanet-sparse` (both also `garbled-marker`).
+
+   In all six, every value that can be checked agrees with the rows of its own
+   seed slice within what printing can hide.

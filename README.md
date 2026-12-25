@@ -442,13 +442,14 @@ Each `legacy/<source>/<cell>/manifest.json` follows
 
 | Field | What |
 |-------|------|
+| `schema_version` | 2 for new imports; 1 stays valid and cannot declare `no-config` or `sd-check` |
 | `provenance` | always `pre-org` |
 | `cell`, `family` | the cell's name (the directory) and its family (the name prefix) |
 | `source` | the repository, release tag, the tag's commit, the path and the file's sha256 |
 | `measured` | each commit the cell's `##PROV##` lines name, with its ref (often a branch), run ids, and whether it contains swarm-routing/AntHocNet#459's fix (`contains_fix`: from git, GitHub's compare API, or `unresolved`) |
 | `images` | each image `##PROV##` names; a rolling tag (e.g. `ghcr.io/danieljoppi/ns3:3.42-opt`) carries its digest of record from AntHocNet `docker/README.md` "Images of record", `verified: false`, where and when that digest was read |
 | `arms` | the arms and the seeds each ran, as found |
-| `defects` | what the cell breaks, declared: `garbled-marker`, `no-prov`, `multi-commit`, `duplicate-seed`, `seeds-below-20` |
+| `defects` | what the cell breaks, declared: `garbled-marker`, `no-prov`, `multi-commit`, `duplicate-seed`, `seeds-below-20`; with `schema_version` 2 also `no-config` (no `##CONFIG##` line) and `sd-check` (a `# stddev` value the `##RUN##` rows do not reproduce within `bench_parse`'s tolerance: the check failed, the import PR says why) |
 | `invalid` | `##COMMON##`/`##MATCH##` of a cell not known to contain the #459 fix, flagged with swarm-routing/AntHocNet#460 (imported and flagged, never dropped) |
 | `supersedes` (optional) | what this newer record replaces: a legacy cell, or a page at a pinned commit (tables never committed as cells) |
 
@@ -460,7 +461,8 @@ merged manifest is ever edited.
 
 Import a family (one family per PR, from a release tag; `--ns3-tools` is the
 `python/` directory of the ns3-tools release AntHocNet's `ns3-tools.lock`
-pins, v0.1.0 today, whose `bench_parse` must accept every cell; `--src` is an
+pins, v0.1.0 today, whose `bench_parse` must accept every cell without a declared
+`garbled-marker` or `sd-check` defect; `--src` is an
 AntHocNet clone with its tags):
 
 ```bash

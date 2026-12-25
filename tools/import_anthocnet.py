@@ -20,7 +20,9 @@ What one import does (ADR-0003, #7):
   - runs swarm-routing/ns3-tools' bench_parse (PYDIR holds the ns3_tool
     package: the release AntHocNet's ns3-tools.lock pins) over each cell and
     refuses the whole import if it rejects a cell, unless that cell declares a
-    garbled-marker defect (then the manifest's notes say so);
+    garbled-marker defect (then the manifest's notes say so), or an sd-check
+    defect and its '# stddev' check is what rejected it; it also refuses a cell
+    whose sd-check defect bench_parse does not confirm;
   - writes nothing unless every cell passes; a cell already imported with the
     same bytes is skipped, one with other bytes is refused (golden rule 10);
   - writes the cells, their manifests and the generated INDEX.md, then checks
@@ -190,8 +192,13 @@ def import_family(
             with open(tpath, "wb") as f:
                 f.write(data)
             rc, why = bench_parse(ns3_tools, tpath)
-            if rc:
-                if any(d["kind"] == "garbled-marker" for d in m["defects"]):
+            kinds = {d["kind"] for d in m["defects"]}
+            sd_rejected = rc == 1 and why[0].lstrip().startswith("! ")  # its "# stddev" check
+            if "sd-check" in kinds and not sd_rejected:
+                problems.append(f"{cell}: sd-check found, but bench_parse does not report it")
+                continue
+            if rc and not ("sd-check" in kinds and sd_rejected):
+                if "garbled-marker" in kinds:
                     m["notes"] = f"ns3-tools bench_parse rejects this file (exit {rc}: {why[0]})."
                 else:
                     problems.append(f"{cell}: bench_parse rejects it (exit {rc}: {why[0]})")
@@ -269,7 +276,11 @@ def _fixture(root):
         "fam-noprov": cell(post, prov=False),
         "fam-two": cell(post) + cell(pre).split("\n", 1)[1],
         "fam-verified": cell(post, prov=False) + verified + "\n",
+        "fam-noconf": cell(post).replace("##CONFIG##", "# config"),
+        "fam-sd": cell(post) + "# stddev aodv pdr=9.90\n",
         "other-x": cell(post),
+        "bad-sd": cell(post) + "# stddev aodv pdr=9.90\nACCEPT\n",
+        "bad-crash": cell(post) + "# stddev aodv pdr=9.90\nREJECT\n",
         "fam-reject": cell(post) + "REJECT\n",
     }
     for name, text in cells.items():
@@ -289,7 +300,12 @@ def _fixture(root):
     with open(os.path.join(pydir, "ns3_tool", "__init__.py"), "w", encoding="utf-8"):
         pass
     with open(os.path.join(pydir, "ns3_tool", "bench_parse.py"), "w", encoding="utf-8") as f:
-        f.write("import sys\nsys.exit(1 if 'REJECT' in open(sys.argv[-1]).read() else 0)\n")
+        f.write(
+            "import sys\nt = open(sys.argv[-1]).read()\n"
+            "if 'REJECT' in t:\n    sys.exit(1)\n"
+            "if '# stddev' in t and 'ACCEPT' not in t:\n"
+            "    print('  ! aodv pdr: recomputed sd 0 != 9.9')\n    sys.exit(1)\n"
+        )
     return src, pydir, fix
 
 
@@ -325,13 +341,19 @@ def self_test():
         expect("a family that is not a name is refused", err and "not a family name" in err, err)
         n, err = run(src, "v0.2.0", "nofam", pydir, **kw)
         expect("an empty family is refused", err and "no results/cells" in err, err)
+        n, err = run(src, "v0.2.0", "bad", pydir, **kw)
+        expect(
+            "an sd-check bench_parse does not report is refused, accepted or crashed",
+            err and err.count("bench_parse does not report it") == 2,
+            err,
+        )
         n, err = run(src, "v0.2.0", "fam", pydir, **kw)
-        expect("v0.2.0 imports eight cells", n == 8, f"{n} {err}")
+        expect("v0.2.0 imports ten cells", n == 10, f"{n} {err}")
 
         def manifest(cell):
             return vr.load_json(os.path.join(dest, cell, vr.MANIFEST))
 
-        if n == 8:
+        if n == 10:
             expect("other families are left out", not os.path.exists(os.path.join(dest, "other-x")))
             ok, pre = manifest("fam-ok"), manifest("fam-pre")
             expect("post-fix: no defect, no invalid", not ok["defects"] and not ok["invalid"])
@@ -363,6 +385,12 @@ def self_test():
                 "garbled declared",
                 manifest("fam-garbled")["defects"][0]["kind"] == "garbled-marker",
             )
+            for name, kind in (("fam-noconf", "no-config"), ("fam-sd", "sd-check")):
+                got = manifest(name)
+                expect(
+                    f"{kind} declared under schema_version 2",
+                    [d["kind"] for d in got["defects"]] == [kind] and got["schema_version"] == 2,
+                )
             expect("no-prov declared and flagged", manifest("fam-noprov")["invalid"])
             two = manifest("fam-two")
             expect(
@@ -377,7 +405,7 @@ def self_test():
             )
             with open(os.path.join(dest, vr.LEGACY_INDEX), encoding="utf-8") as f:
                 index = f.read()
-            expect("index lists every cell", index.count("| [`fam-") == 8)
+            expect("index lists every cell", index.count("| [`fam-") == 10)
         n, err = run(src, "v0.2.0", "fam", pydir, **kw)
         expect("re-import is idempotent", n == 0 and err is None, err)
         n, err = run(src, "v0.3.0", "fam", pydir, **kw)
