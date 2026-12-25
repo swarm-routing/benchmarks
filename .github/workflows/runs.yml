@@ -55,11 +55,11 @@ jobs:
           python3 -I tools/validate_run.py all --ns3-lock "$RUNNER_TEMP/ns3-image-lock"
       - name: Verdicts self-test (#89)
         run: python3 -I tools/verdicts.py --self-test
-      - name: Every run's verdict file is the pinned reader's, byte for byte (#89, golden rule 12)
-        timeout-minutes: 5  # a shallow fetch of one sim-tools commit and a few cells
+      - name: Every run's verdict file is its pinned reader's, byte for byte (#89, golden rule 12)
+        timeout-minutes: 5  # a shallow fetch of each pinned sim-tools commit and a few cells
         run: |
-          make reader READER_DIR="$RUNNER_TEMP/sim-tools-reader"
-          python3 -I tools/verdicts.py check --ns3-tools "$RUNNER_TEMP/sim-tools-reader/python"
+          make reader READER_DIR="$RUNNER_TEMP/sim-tools-readers"
+          python3 -I tools/verdicts.py check --readers "$RUNNER_TEMP/sim-tools-readers"
       - name: Overview self-test (#25)
         run: python3 -I tools/overview.py --self-test
       - name: The overview is the generated one, byte for byte (#25)

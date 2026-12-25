@@ -34,7 +34,7 @@ test: ns3-lock ## the fast tests CI runs on every PR
 	python3 -I tools/validate_run.py immutable --base $(BASE)
 	python3 -I tools/verdicts.py --self-test
 	$(MAKE) --no-print-directory reader
-	python3 -I tools/verdicts.py check --ns3-tools "$(READER_DIR)/python"
+	python3 -I tools/verdicts.py check --readers "$(READER_DIR)"
 	python3 -I tools/overview.py --self-test
 	python3 -I tools/overview.py check
 
@@ -68,14 +68,16 @@ RELEASE_VERSION ?= $(shell sed -n 's/^version = "\(.*\)"$$/\1/p' .cz.toml)
 dist: ns3-lock ## the release asset in dist/: benchmarks-<ver>.tar.gz (every run validated first)
 	tools/release/dist.sh $(RELEASE_VERSION) dist
 
-# The reader every verdict is computed with (#89): swarm-routing/sim-tools at the
-# commit tools/verdicts.py pins, fetched shallow into READER_DIR.
-READER_DIR ?= $(HOME)/.cache/swarm-routing/sim-tools-reader
-reader: ## fetch the pinned verdict reader (sim-tools) into READER_DIR
-	@set -e; set -- $$(python3 -I tools/verdicts.py pin); \
-	[ -d "$(READER_DIR)/.git" ] || { git init -q "$(READER_DIR)" && git -C "$(READER_DIR)" remote add origin "https://github.com/$$1"; }; \
-	[ "$$(git -C "$(READER_DIR)" rev-parse -q --verify HEAD 2>/dev/null)" = "$$3" ] || \
-	  { git -C "$(READER_DIR)" fetch -q --depth 1 origin "$$3" && git -C "$(READER_DIR)" checkout -q --detach FETCH_HEAD; }
+# The readers the verdicts are computed with (#89, #198): swarm-routing/sim-tools
+# at each commit tools/verdicts.py pins, fetched shallow into READER_DIR/<tag>.
+READER_DIR ?= $(HOME)/.cache/swarm-routing/sim-tools-readers
+reader: ## fetch every pinned verdict reader (sim-tools) into READER_DIR/<tag>
+	@set -e; pins=$$(python3 -I tools/verdicts.py pins); \
+	printf '%s\n' "$$pins" | while read -r repo tag commit; do d="$(READER_DIR)/$$tag"; \
+	  [ -d "$$d/.git" ] || { git init -q "$$d" && git -C "$$d" remote add origin "https://github.com/$$repo"; }; \
+	  [ "$$(git -C "$$d" rev-parse -q --verify HEAD 2>/dev/null)" = "$$commit" ] || \
+	    { git -C "$$d" fetch -q --depth 1 origin "$$commit" && git -C "$$d" checkout -q --detach FETCH_HEAD; } || exit 1; \
+	done
 
 # The history of swarm-routing/.github's ns3-image.lock (#211): validate_run.py
 # checks each run's image against the lock as it stood on the run's date. A

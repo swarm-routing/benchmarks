@@ -1,22 +1,27 @@
 #!/usr/bin/env python3
 # Copyright (c) 2026 Daniel Joppi (https://github.com/swarm-routing)
 # SPDX-License-Identifier: MIT OR GPL-2.0-only
-"""The verdict file of every recorded run, computed by the pinned reader, and the runs index (#89).
+"""The verdict file of every recorded run, computed by a pinned reader, and the runs index (#89).
 
-  verdicts.py write --ns3-tools PYDIR [--runs DIR] [--out DIR]
+  verdicts.py write --readers DIR [--runs DIR] [--out DIR]
                         write verdicts/<run>.json for every run under runs/,
                         and verdicts/index.json (schemas/runs-index.schema.json)
-  verdicts.py check --ns3-tools PYDIR [--runs DIR] [--out DIR]
+  verdicts.py check --readers DIR [--runs DIR] [--out DIR]
                         regenerate in a temporary directory and fail unless
-                        verdicts/ is exactly that, byte for byte (golden rule 12)
-  verdicts.py pin        the pinned reader: <repo> <tag> <commit> (make reader)
+                        verdicts/ is exactly that, byte for byte (golden rule 12),
+                        or if the newest pin cannot compute the recorded runs
+  verdicts.py pins       the pinned readers, oldest first, one <repo> <tag> <commit>
+                        per line (make reader)
   verdicts.py --self-test
 
-PYDIR is the python/ directory of a swarm-routing/sim-tools checkout at the
-pinned release (READER below):
+READERS below pins swarm-routing/sim-tools releases. A run whose verdict file
+exists is regenerated with the reader that file names, so a merged verdict
+stays the same bytes when a pin is added (#198); a run without one gets the
+newest pin. A verdict naming a reader that is not pinned is refused. DIR holds
+one checkout per pin, DIR/<tag>:
 
-  make reader            # a shallow fetch of that commit into READER_DIR
-  python3 -I tools/verdicts.py check --ns3-tools ~/.cache/swarm-routing/sim-tools-reader/python
+  make reader            # a shallow fetch of each pinned commit into READER_DIR
+  python3 -I tools/verdicts.py check --readers ~/.cache/swarm-routing/sim-tools-readers
 
 A run's verdict: for each scenario, every arm other than the reference arm,
 minus the reference, paired seed by seed over the run's ##RUN## rows, through
@@ -40,9 +45,11 @@ import argparse
 import builtins
 import difflib
 import filecmp
+import importlib
 import itertools
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -55,12 +62,22 @@ REPO = validate_run.REPO
 RUNS_DIR = os.path.join(REPO, "runs")
 VERDICTS_DIR = os.path.join(REPO, "verdicts")
 INDEX = "index.json"
-READER = {
-    "repo": "swarm-routing/sim-tools",
-    "tag": "v1.2.0",
-    "commit": "8c1a9b36d1aa4f20242b24b8692c69256b1f8564",
-    "function": "ns3_tool.bench_parse.paired_stats",
-}
+# Oldest first; the last one computes new runs. Append only: an entry stays as
+# long as a merged verdict names it (README "Verdicts", the bump procedure).
+READERS = (
+    {
+        "repo": "swarm-routing/sim-tools",
+        "tag": "v1.2.0",
+        "commit": "8c1a9b36d1aa4f20242b24b8692c69256b1f8564",
+        "function": "ns3_tool.bench_parse.paired_stats",
+    },
+    {
+        "repo": "swarm-routing/sim-tools",
+        "tag": "v1.3.0",
+        "commit": "c0b32385ade735dc4a8cb1bf802e104c4e385713",
+        "function": "ns3_tool.bench_parse.paired_stats",
+    },
+)
 
 
 # Every number is written rounded once to this many significant digits: the
@@ -79,14 +96,14 @@ class Refused(Exception):
     """A run or a reader this tool will not turn into a verdict."""
 
 
-def load_reader(pydir):
-    """bench_parse from PYDIR, which must be the pinned release's checkout."""
+def load_reader(pydir, pin):
+    """bench_parse from PYDIR, which must be the checkout of `pin`."""
     head = subprocess.run(
         ["git", "-C", pydir, "rev-parse", "HEAD"], capture_output=True, text=True, check=False
     )
-    if head.returncode or head.stdout.strip() != READER["commit"]:
+    if head.returncode or head.stdout.strip() != pin["commit"]:
         raise Refused(
-            f"{pydir} is not a checkout of {READER['repo']} {READER['tag']} ({READER['commit']})"
+            f"{pydir} is not a checkout of {pin['repo']} {pin['tag']} ({pin['commit']}): make reader"
         )
     dirty = subprocess.run(
         ["git", "-C", pydir, "status", "--porcelain", "--untracked-files=all", "--", "."],
@@ -98,10 +115,41 @@ def load_reader(pydir):
         raise Refused(
             f"{pydir} has local changes: the reader must be the pinned commit, unmodified"
         )
+    # Every pin is a package named ns3_tool: forget the one loaded before.
+    for name in [n for n in sys.modules if n.split(".")[0] == "ns3_tool"]:
+        del sys.modules[name]
+    importlib.invalidate_caches()
     sys.path.insert(0, os.path.abspath(pydir))
-    from ns3_tool import bench_parse  # noqa: PLC0415  (the pinned reader, found at run time)
+    try:
+        return importlib.import_module("ns3_tool.bench_parse")
+    finally:
+        del sys.path[0]
 
-    return bench_parse
+
+def reader_loader(root):
+    """pin -> its bench_parse from ROOT/<tag>/python, loaded on first use."""
+    loaded = {}
+
+    def load(pin):
+        if pin["tag"] not in loaded:
+            loaded[pin["tag"]] = load_reader(os.path.join(root, pin["tag"], "python"), pin)
+        return loaded[pin["tag"]]
+
+    return load
+
+
+def pin_of(path, pins=READERS):
+    """The pin a run's verdict file names; the newest for a run without one, or
+    whose file names no reader at all (`check` then reports it as drift)."""
+    try:
+        named = validate_run.load_json(path).get("reader")
+    except (FileNotFoundError, ValueError, AttributeError):  # no file, not JSON, not an object
+        return pins[-1]
+    if named is None:
+        return pins[-1]
+    if named not in pins:
+        raise Refused(f"{path}: its reader {json.dumps(named)} is not one of the pinned READERS")
+    return named
 
 
 def reference_of(run_dir, m, repo=REPO):
@@ -125,8 +173,8 @@ def reference_of(run_dir, m, repo=REPO):
     return suite["reference"], labels
 
 
-def run_verdict(run_dir, reader, repo=REPO):
-    """The verdict document of one run directory."""
+def run_verdict(run_dir, reader, pin, repo=REPO):
+    """The verdict document of one run directory, by `reader`, the module of `pin`."""
     m = validate_run.load_json(os.path.join(run_dir, validate_run.MANIFEST))
     reference, labels = reference_of(run_dir, m, repo)
     comparisons = []
@@ -164,21 +212,23 @@ def run_verdict(run_dir, reader, repo=REPO):
     return {
         "schema_version": 1,
         "run": os.path.basename(os.path.normpath(run_dir)),
-        "reader": READER,
+        "reader": pin,
         "reference": reference,
         "comparisons": comparisons,
     }
 
 
-def write_all(runs_root, out, reader, repo=REPO):
-    """verdicts/<run>.json for every run directory of runs_root; the paths written."""
+def write_all(runs_root, out, load, committed, pins=READERS, repo=REPO):
+    """verdicts/<run>.json for every run directory of runs_root; the paths written.
+    `load` gives a pin's module; `committed` holds the verdicts that name theirs."""
     os.makedirs(out, exist_ok=True)
     written = []
     for entry in sorted(os.listdir(runs_root) if os.path.isdir(runs_root) else []):
         run_dir = os.path.join(runs_root, entry)
         if not os.path.isdir(run_dir):
             continue
-        doc = run_verdict(run_dir, reader, repo)
+        pin = pin_of(os.path.join(committed, f"{entry}.json"), pins)
+        doc = run_verdict(run_dir, load(pin), pin, repo)
         path = os.path.join(out, f"{entry}.json")
         with open(path, "w", encoding="utf-8") as f:
             f.write(json.dumps(doc, indent=2) + "\n")
@@ -221,30 +271,35 @@ def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     p.add_argument("--self-test", action="store_true")
     sub = p.add_subparsers(dest="cmd")
-    sub.add_parser("pin")
+    sub.add_parser("pins")
     for name in ("write", "check"):
         c = sub.add_parser(name)
-        c.add_argument("--ns3-tools", required=True, help="python/ of the pinned sim-tools release")
+        c.add_argument("--readers", required=True, help="one checkout per pin, DIR/<tag>")
         c.add_argument("--runs", default=RUNS_DIR)
         c.add_argument("--out", default=VERDICTS_DIR)
     args = p.parse_args(argv)
     if args.self_test:
         return self_test()
-    if args.cmd == "pin":
-        print(READER["repo"], READER["tag"], READER["commit"])
+    if args.cmd == "pins":
+        for pin in READERS:
+            print(pin["repo"], pin["tag"], pin["commit"])
         return 0
     if args.cmd not in ("write", "check"):
         p.print_help()
         return 2
     try:
-        reader = load_reader(args.ns3_tools)
+        load = reader_loader(args.readers)
         if args.cmd == "write":
-            for path in write_all(args.runs, args.out, reader):
+            for path in write_all(args.runs, args.out, load, args.out):
                 print(path)
             return 0
         with tempfile.TemporaryDirectory() as tmp:
-            write_all(args.runs, tmp, reader)
+            write_all(args.runs, tmp, load, args.out)
             errs = drift(tmp, args.out)
+        # No merged verdict may name the newest pin yet: run it over every run,
+        # as a new run would, so an unusable reader fails here and not there.
+        with tempfile.TemporaryDirectory() as tmp:
+            write_all(args.runs, tmp, load, tmp)
         return 0 if validate_run.report(f"{args.out} against {args.runs}", errs) else 1
     except (Refused, OSError, ValueError, KeyError, tomllib.TOMLDecodeError) as e:
         print(f"verdicts: {e}", file=sys.stderr)
@@ -301,6 +356,96 @@ def _fixture(root, prereg, arms=("ara", "aodv"), plan="reference = 'aodv'\n"):
     return run
 
 
+# A reader package's bench_parse: every pdr delta is its sibling module's SHIFT.
+_STAND_IN = """\
+from . import shift
+
+
+def parse_runs(text):
+    rows = [line.split() for line in text.splitlines() if line.startswith("##RUN## ")]
+    return {arm: {int(r[1]): {} for r in rows if r[2] == arm} for arm in {r[2] for r in rows}}
+
+
+def paired_stats(base, cur):
+    d = shift.SHIFT
+    return len(set(base) & set(cur)), {"pdr": (d, d - 1, d + 1, None)}, "PAIRED-NOISE"
+"""
+
+
+def _stand_in(root, tag, shift):
+    """A committed stand-in reader at ROOT/<tag>, its pdr delta `shift`; its pin."""
+    pkg = os.path.join(root, tag, "python", "ns3_tool")
+    os.makedirs(pkg)
+    with open(os.path.join(pkg, "__init__.py"), "w", encoding="utf-8"):
+        pass
+    with open(os.path.join(pkg, "shift.py"), "w", encoding="utf-8") as f:
+        f.write(f"SHIFT = {shift}\n")
+    with open(os.path.join(pkg, "bench_parse.py"), "w", encoding="utf-8") as f:
+        f.write(_STAND_IN)
+    git = ["git", "-C", os.path.join(root, tag)]
+    git += ["-c", "user.name=t", "-c", "user.email=t@example.invalid"]
+    subprocess.run([*git, "init", "-q"], check=True)
+    subprocess.run([*git, "add", "python"], check=True)
+    subprocess.run([*git, "commit", "-qm", "reader"], check=True)
+    head = subprocess.run([*git, "rev-parse", "HEAD"], capture_output=True, text=True, check=True)
+    return {
+        "repo": "swarm-routing/sim-tools",
+        "tag": tag,
+        "commit": head.stdout.strip(),
+        "function": "ns3_tool.bench_parse.paired_stats",
+    }
+
+
+def _self_test_pins():
+    """Two stand-in readers that disagree: adding the second pin leaves the
+    first run's verdict as it was, and a new run gets the second (#198)."""
+    failures = []
+
+    def expect(name, got, want):
+        if got != want:
+            failures.append(f"{name}: expected {want!r}, got {got!r}")
+
+    def read(path):
+        with open(path, "rb") as f:
+            return f.read()
+
+    with tempfile.TemporaryDirectory() as root, tempfile.TemporaryDirectory() as tmp:
+        old, new = _stand_in(root, "v0.0.1", 1), _stand_in(root, "v0.0.2", 6)
+        load = reader_loader(root)
+        run = _fixture(root, {"path": "plan.toml"})
+        runs, out = os.path.join(root, "runs"), os.path.join(root, "verdicts")
+        first, second = (os.path.join(out, f"2026-12-02-{n}.json") for n in "xy")
+        write_all(runs, out, load, out, pins=(old,))
+        merged = read(first)
+        shutil.copytree(run, os.path.join(runs, "2026-12-02-y"))
+        pins = (old, new)
+        write_all(runs, out, load, out, pins=pins)
+        expect("a merged verdict keeps its bytes", read(first), merged)
+        docs = [validate_run.load_json(p) for p in (first, second)]
+        expect("each verdict names its reader", [d["reader"] for d in docs], [old, new])
+        expect(
+            "each verdict is its reader's",
+            [d["comparisons"][0]["metrics"]["pdr"]["delta"] for d in docs],
+            [1.0, 6.0],
+        )
+        write_all(runs, tmp, load, out, pins=pins)
+        expect("check with two pins", drift(tmp, out), [])
+        with open(second, "w", encoding="utf-8") as f:
+            json.dump({**docs[1], "reader": old}, f, indent=2)
+        write_all(runs, tmp, load, out, pins=pins)
+        expect(
+            "numbers of another reader",
+            any("2026-12-02-y.json: differs" in e for e in drift(tmp, out)),
+            True,
+        )
+        try:
+            write_all(runs, tmp, load, out, pins=(new,))
+            failures.append("a pin a merged verdict names, dropped: not refused")
+        except Refused as e:
+            expect("dropped pin", "is not one of the pinned READERS" in str(e), True)
+    return failures
+
+
 def self_test():
     failures = []
 
@@ -321,7 +466,7 @@ def self_test():
         builtins.open = spy
         try:
             out = os.path.join(root, "verdicts")
-            write_all(os.path.join(root, "runs"), out, _Reader)
+            write_all(os.path.join(root, "runs"), out, lambda _pin: _Reader, out)
         finally:
             builtins.open = real_open
         expect("legacy/ is never read", [p for p in opened if "/legacy/" in p], [])
@@ -382,7 +527,7 @@ def self_test():
         with tempfile.TemporaryDirectory() as root:
             run = _fixture(root, {"path": "plan.toml"}, **kw)
             try:
-                doc = run_verdict(run, _Reader)
+                doc = run_verdict(run, _Reader, READERS[-1])
                 if needle:
                     failures.append(f"{name}: not refused")
                 else:
@@ -393,34 +538,26 @@ def self_test():
     with tempfile.TemporaryDirectory() as root:
         run = _fixture(root, {"url": "https://github.com/swarm-routing/ARA/issues/5"})
         try:
-            run_verdict(run, _Reader)
+            run_verdict(run, _Reader, READERS[-1])
             failures.append("unpinned URL: not refused")
         except Refused as e:
             expect("unpinned URL", "neither a plan file nor a pinned suite" in str(e), True)
+    failures += _self_test_pins()
     try:
-        load_reader(tempfile.gettempdir())
+        load_reader(tempfile.gettempdir(), READERS[-1])
         failures.append("unpinned reader: not refused")
     except Refused as e:
-        expect("unpinned reader", READER["commit"] in str(e), True)
-    with tempfile.TemporaryDirectory() as pydir:
-        git = ["git", "-C", pydir, "-c", "user.name=t", "-c", "user.email=t@example.invalid"]
-        subprocess.run([*git, "init", "-q"], check=True)
-        with open(os.path.join(pydir, "x.py"), "w", encoding="utf-8") as f:
-            f.write("x = 1\n")
-        subprocess.run([*git, "add", "x.py"], check=True)
-        subprocess.run([*git, "commit", "-qm", "reader"], check=True)
-        head = subprocess.run([*git, "rev-parse", "HEAD"], capture_output=True, text=True)
-        with open(os.path.join(pydir, "x.py"), "w", encoding="utf-8") as f:
+        expect("unpinned reader", READERS[-1]["commit"] in str(e), True)
+    with tempfile.TemporaryDirectory() as root:
+        pin = _stand_in(root, "v0.0.1", 0)
+        pydir = os.path.join(root, "v0.0.1", "python")
+        with open(os.path.join(pydir, "ns3_tool", "bench_parse.py"), "a", encoding="utf-8") as f:
             f.write("x = 2\n")  # a local edit at the pinned commit
-        pinned = READER["commit"]
-        READER["commit"] = head.stdout.strip()
         try:
-            load_reader(pydir)
+            load_reader(pydir, pin)
             failures.append("modified reader: not refused")
         except Refused as e:
             expect("modified reader", "has local changes" in str(e), True)
-        finally:
-            READER["commit"] = pinned
 
     for f in failures:
         print(f"FAIL {f}")

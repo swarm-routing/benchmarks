@@ -25,7 +25,7 @@ name: Release run
 # runs/<date>-<trigger>-<arm>-<subject>/; `release_run.py record` pins the
 # suite at this workflow's commit as the preregistration and writes the
 # trigger into the notes; validate_run.py checks it; the verdict, the index and
-# the overview are regenerated with the pinned reader; and the org bot opens
+# the overview are regenerated with the pinned readers; and the org bot opens
 # the run's PR from bot/release-run-<name>, which runs.yml validates and which
 # merges like any PR. Re-running a failed `run` job takes the plans of this run's artifact; a new
 # plan (every job re-run, or a new dispatch) takes the image and harness
@@ -272,11 +272,11 @@ jobs:
           make -s ns3-lock NS3_LOCK_DIR="$RUNNER_TEMP/ns3-image-lock"
           python3 -I tools/validate_run.py check "$dir" --ns3-lock "$RUNNER_TEMP/ns3-image-lock"
           echo "DIR=$dir" >> "$GITHUB_ENV"
-      - name: The verdict, the index and the overview (the pinned reader)
+      - name: The verdict, the index and the overview (the pinned readers)
         timeout-minutes: 5
         run: |
           make reader
-          python3 -I tools/verdicts.py write --ns3-tools "$HOME/.cache/swarm-routing/sim-tools-reader/python"
+          python3 -I tools/verdicts.py write --readers "$HOME/.cache/swarm-routing/sim-tools-readers"
           python3 -I tools/overview.py write
       - name: Bot token (the PR)
         id: bot-pr
