@@ -1131,8 +1131,8 @@ def _kv(body):
 # deviation of the arm's ##RUN## rows: ns3-tools v0.1.0 bench_parse's column
 # mapping check (parse_stddev, mapping_check), same rows, same tolerance, so that
 # a cell it rejects is recomputed as an sd-check defect without the reader.
-SD_RUN = re.compile(r"##RUN##\s+(\d+)\s+([A-Za-z][\w-]*)\s+(.+?)\s*$")
-SD_LINE = re.compile(r"^#\s+stddev\s+([A-Za-z][\w-]*)\s+(.+)$")
+SD_RUN = re.compile(r"##RUN##\s+(\d+)\s+([A-Za-z][\w-]*)\s+(\S.*)$")
+SD_LINE = re.compile(r"^#\s+stddev\s+([A-Za-z][\w-]*)\s+(\S.*)$")
 # metric -> (its ##RUN## column, the half-ulps bench_parse allows for printing it
 # in the row and in the "# stddev" line)
 SD_METRICS = {
