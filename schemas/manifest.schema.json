@@ -42,9 +42,9 @@
       "required": ["ref", "digest", "ns3_version", "profile"],
       "properties": {
         "ref": {
-          "description": "ghcr.io/swarm-routing/ns3:<ver>[-<base>]-optimized-<sha7> (ns3-dev: before swarm-routing/.github#370), never a rolling tag.",
+          "description": "ghcr.io/swarm-routing/ns3:<ver>[-<base>]-optimized-<sha7> (ns3-dev: before swarm-routing/.github#370), or that tag with -r<run id>-<attempt> for a later image of the same commit (swarm-routing/sim-containers#356); never a rolling tag.",
           "type": "string",
-          "pattern": "^ghcr\\.io/swarm-routing/ns3(-dev)?:[0-9]+\\.[0-9]+(\\.[0-9]+)?(-(debian|slim|alpine))?-optimized-[0-9a-f]{7}$"
+          "pattern": "^ghcr\\.io/swarm-routing/ns3(-dev)?:[0-9]+\\.[0-9]+(\\.[0-9]+)?(-(debian|slim|alpine))?-optimized-[0-9a-f]{7}(-r[0-9]+-[0-9]+)?$"
         },
         "digest": {"$ref": "#/$defs/digest"},
         "ns3_version": {

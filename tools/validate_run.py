@@ -77,8 +77,9 @@ budget_minutes (runner-minutes per plan, > 0) and triggers (the release
 triggers that run it), which a version a run pinned may lack; optionally stock
 (arms every scenario runs besides the reference, neither it nor admitted). Only
 a version a run pinned may name its base_image (an immutable -optimized-<sha7>
-ref and its digest) and harness (the routing-bench repo, commit and subdir):
-since #244 both come from ns3-image.lock when a plan is written.
+or -optimized-<sha7>-r<run id>-<attempt> ref and its digest) and harness (the
+routing-bench repo, commit and subdir): since #244 both come from
+ns3-image.lock when a plan is written.
 
 What a legacy check enforces (legacy/<source>/<cell>/, ADR-0003): the manifest
 against schemas/legacy-manifest.schema.json; the directory holds exactly the
@@ -862,7 +863,9 @@ def suite_errors(s, name, planning=True):
     elif not all(isinstance(base[k], str) for k in ("ref", "digest")):
         errs.append("base_image: ref and digest are strings")
     else:
-        if "latest" in base["ref"] or not re.search(r"-optimized-[0-9a-f]{7}$", base["ref"]):
+        if "latest" in base["ref"] or not re.search(
+            r"-optimized-[0-9a-f]{7}(-r[0-9]+-[0-9]+)?$", base["ref"]
+        ):
             errs.append(
                 f"base_image: {base['ref']} is not an immutable optimized tag (rules 11, 13)"
             )
@@ -2115,6 +2118,10 @@ def _suite_self_test(expect, failures, example, arms, seeds):
         suite_errors(past, "global"),
         "base_image: comes from ns3-image.lock",
     )
+    for tail, needle in (("-r51062269048-1", None), ("-r51062269048", "is not an immutable")):
+        base = {**past["base_image"], "ref": f"ghcr.io/x:3.49-optimized-eec083e{tail}"}
+        got = suite_errors({**past, "base_image": base}, "global", planning=False)
+        expect(f"a pinned suite on an image tag ending in {tail}", got, needle)
     expect("suite named after its file", suite_errors(good, "other"), "is not the file's name")
     for key, value, needle in (
         ("seeds", 10, ">= 20"),
@@ -2508,6 +2515,22 @@ def self_test():
         "base named ns3 (swarm-routing/.github#370)",
         None,
         setp(["base_image", "ref"], "ghcr.io/swarm-routing/ns3:3.48-optimized-1a2b3c4"),
+    )
+    case(
+        "refreshed base image (swarm-routing/sim-containers#356)",
+        None,
+        setp(
+            ["base_image", "ref"],
+            "ghcr.io/swarm-routing/ns3-dev:3.48-optimized-eec083e-r51062269048-1",
+        ),
+    )
+    case(
+        "refreshed base image without its attempt",
+        "does not match",
+        setp(
+            ["base_image", "ref"],
+            "ghcr.io/swarm-routing/ns3-dev:3.48-optimized-eec083e-r51062269048",
+        ),
     )
     case(
         "rolling base tag on ns3",
