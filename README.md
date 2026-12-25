@@ -266,8 +266,11 @@ bump the reader:
 1. Append the new `swarm-routing/sim-tools` release (tag and commit) to
    `READERS`. Never edit or drop an entry a merged verdict names: `check`
    refuses a verdict whose reader is not pinned.
-2. Run `make reader`, then `tools/verdicts.py check`. Every merged verdict must
-   pass with no change under `verdicts/`.
+2. Run `make reader`, then
+   `python3 -I tools/verdicts.py check --readers ~/.cache/swarm-routing/sim-tools-readers`.
+   Every merged verdict must pass with no change under `verdicts/`. The check
+   also computes every recorded run with the newest pin, without comparing the
+   numbers, so a reader that does not work fails before a run needs it.
 3. Open the PR with that change alone. The next run's verdict names the new
    reader.
 

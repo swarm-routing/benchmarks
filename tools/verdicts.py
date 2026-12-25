@@ -8,7 +8,8 @@
                         and verdicts/index.json (schemas/runs-index.schema.json)
   verdicts.py check --readers DIR [--runs DIR] [--out DIR]
                         regenerate in a temporary directory and fail unless
-                        verdicts/ is exactly that, byte for byte (golden rule 12)
+                        verdicts/ is exactly that, byte for byte (golden rule 12),
+                        or if the newest pin cannot compute the recorded runs
   verdicts.py pins       the pinned readers, oldest first, one <repo> <tag> <commit>
                         per line (make reader)
   verdicts.py --self-test
@@ -295,6 +296,10 @@ def main(argv=None):
         with tempfile.TemporaryDirectory() as tmp:
             write_all(args.runs, tmp, load, args.out)
             errs = drift(tmp, args.out)
+        # No merged verdict may name the newest pin yet: run it over every run,
+        # as a new run would, so an unusable reader fails here and not there.
+        with tempfile.TemporaryDirectory() as tmp:
+            write_all(args.runs, tmp, load, tmp)
         return 0 if validate_run.report(f"{args.out} against {args.runs}", errs) else 1
     except (Refused, OSError, ValueError, KeyError, tomllib.TOMLDecodeError) as e:
         print(f"verdicts: {e}", file=sys.stderr)

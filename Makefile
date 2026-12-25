@@ -76,7 +76,7 @@ reader: ## fetch every pinned verdict reader (sim-tools) into READER_DIR/<tag>
 	printf '%s\n' "$$pins" | while read -r repo tag commit; do d="$(READER_DIR)/$$tag"; \
 	  [ -d "$$d/.git" ] || { git init -q "$$d" && git -C "$$d" remote add origin "https://github.com/$$repo"; }; \
 	  [ "$$(git -C "$$d" rev-parse -q --verify HEAD 2>/dev/null)" = "$$commit" ] || \
-	    { git -C "$$d" fetch -q --depth 1 origin "$$commit" && git -C "$$d" checkout -q --detach FETCH_HEAD; }; \
+	    { git -C "$$d" fetch -q --depth 1 origin "$$commit" && git -C "$$d" checkout -q --detach FETCH_HEAD; } || exit 1; \
 	done
 
 # The history of swarm-routing/.github's ns3-image.lock (#211): validate_run.py
