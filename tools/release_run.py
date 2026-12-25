@@ -34,7 +34,8 @@ Trigger types and their payloads (repository_dispatch client_payload):
                     runs each suite's cells for that protocol, in every suite
                     that admits it (its `repo`); none admitting it is refused;
   ns3-release       {"ref": "ghcr.io/swarm-routing/ns3-dev:<ver>-optimized-<sha7>",
-                     "digest": "sha256:<64 hex>"}
+                     "digest": "sha256:<64 hex>"}, the tag of a refreshed image
+                    ending in -<sha7>-r<run id>-<attempt>
   tool-release      {"repository": "owner/repo", "tag": "vX.Y.Z", "commit": <40 hex>}
                     both rerun each suite for every protocol it admits at its latest
                     release, given as --release ARM=TAG@COMMIT (the workflow
@@ -80,7 +81,8 @@ TAG = re.compile(r"^v[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?$")
 COMMIT = re.compile(r"^[0-9a-f]{40}$")
 DIGEST = re.compile(r"^sha256:[0-9a-f]{64}$")
 BASE_REF = re.compile(
-    r"^ghcr\.io/swarm-routing/ns3(?:-dev)?:([0-9]+\.[0-9]+(?:\.[0-9]+)?)-optimized-[0-9a-f]{7}$"
+    r"^ghcr\.io/swarm-routing/ns3(?:-dev)?:([0-9]+\.[0-9]+(?:\.[0-9]+)?)"
+    r"-optimized-[0-9a-f]{7}(?:-r[0-9]+-[0-9]+)?$"
 )
 MODULE = re.compile(
     r"^([a-z0-9][a-z0-9-]*)=([A-Za-z0-9-]+/[A-Za-z0-9._-]+)@([0-9a-f]{40})(?::([A-Za-z0-9._/-]+))?$"
@@ -115,7 +117,7 @@ def payload_errors(kind, p):
     if errs:
         return errs
     checks = (
-        (("ref", BASE_REF, "an immutable ns3-dev <ver>-optimized-<sha7> tag"),
+        (("ref", BASE_REF, "an immutable ns3-dev <ver>-optimized-<sha7>[-r<run id>-<attempt>] tag"),
          ("digest", DIGEST, "a sha256 digest"))
         if kind == "ns3-release"
         else (("repository", REPOSITORY, "owner/repo"),
@@ -579,6 +581,11 @@ def self_test():
         ),
         [],
     )
+    # a refreshed image's tag (swarm-routing/sim-containers#356)
+    for tail, errors in (("-r51062269048-1", 0), ("-r51062269048", 1)):
+        ref = f"ghcr.io/swarm-routing/ns3-dev:3.49-optimized-eec083e{tail}"
+        got = payload_errors("ns3-release", {"ref": ref, "digest": suite["base_image"]["digest"]})
+        expect(f"ns3 ref ending in {tail}", len(got), errors)
     expect(
         "rolling ns3 ref",
         len(
