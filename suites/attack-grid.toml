@@ -23,7 +23,9 @@
 # paired test of the difference between two losses. The run is invalid, not
 # negative, when an attacked cell drops nothing over all seeds, a blackhole
 # forwards data, a control differs from the same cell run without attacker
-# flags, or AODV loses no delivery in the primary family.
+# flags, or AODV loses no delivery in the primary family. AODV loses delivery
+# when the whole 95% interval of its pdr delta in paper-base-blackhole-5, in
+# verdicts/losses/<run>.json, is below 0: fixed before the first run.
 #
 # Before an arm's 20 seeds, one seed must show the attack firing on it
 # (tools/attack_fires.py, README "Suites"). An arm it does not fire on is

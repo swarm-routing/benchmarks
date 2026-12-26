@@ -181,9 +181,13 @@ to blackhole and grayhole nodes:
 - DSDV joins OLSR as a stock arm;
 - no release runs it yet (`triggers = []`). Its definition has a protocol
   release and a tool release run it, which waits until a first run, dispatched
-  by hand, is recorded;
+  by hand, is recorded. That run's plan comes from a copy of the suite file with
+  only the `triggers` line changed. No check compares that line, so the run's
+  manifest `notes` say it, added after `release_run.py record`;
 - the number it measures, each arm's loss against its own control, is in
-  `verdicts/losses/<run>.json` ("Verdicts" below);
+  `verdicts/losses/<run>.json` ("Verdicts" below). A run is invalid unless the
+  whole 95% interval of AODV's `pdr` delta in `paper-base-blackhole-5` is below
+  0, fixed before the first run. No script checks this yet;
 - before an arm's 20 seeds, one seed must show the attack firing on it. The
   release-run workflow checks this between `build` and `dispatch`, and by hand
   it is:
