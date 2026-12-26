@@ -121,8 +121,9 @@ is a complete example (its digests and commits are made up).
    confirms: 2026-12-02-global-ara-v0-5-0
    ```
 
-   That run must exist under `runs/` and must have run on the same base
-   digest.
+   That run must exist under `runs/`, be of an earlier date, and have run on
+   the same base digest while the lock named it. A confirmation run cannot be
+   confirmed itself: name the original.
 5. **PR.** One run per PR. CI validates every run and refuses any change to a
    merged one.
 

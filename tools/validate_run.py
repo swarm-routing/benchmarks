@@ -63,7 +63,8 @@ What a full check enforces:
   - the base image digest is the IMAGE_OPTIMIZED_DIGEST swarm-routing/.github's
     ns3-image.lock named on the run's date (its history in a clone, --ns3-lock;
     a run before the lock's first version is not checked), unless the notes
-    name the run it confirms on the same digest, `confirms: <run>` (#211);
+    name the run it confirms, `confirms: <run>` (#211): an earlier one on the
+    same digest that passes this check without a `confirms` line (#262);
   - when the preregistration is the URL of suites/<name>.toml at a commit of
     swarm-routing/benchmarks, the run against that version of the suite (read
     with git show): the suite's base image ref and digest, its seeds, one
@@ -1038,8 +1039,8 @@ def run_suite_errors(m, repo=REPO):
 # (the last version committed before it, or any committed on it). A run dated
 # before the lock's first version predates the rule. The one exception is a
 # confirmation run of an older image: a `confirms: <run>` line in its notes
-# names an existing run on the same base digest. Legacy cells are not runs and
-# are never checked.
+# names an earlier run on the same base digest that was on the lock on its own
+# date. Legacy cells are not runs and are never checked.
 NS3_LOCK = "ns3-image.lock"
 NS3_LOCK_KEY = "IMAGE_OPTIMIZED_DIGEST"
 NS3_LOCK_DIR = os.environ.get(
@@ -1117,12 +1118,20 @@ def lock_errors(run_dir, m, history):
             errs.append(f"notes: confirms {run}, which is no other run under runs/")
             continue
         try:
-            other = load_json(path)["base_image"]["digest"]
+            confirmed = load_json(path)
+            other, day = confirmed["base_image"]["digest"], confirmed["date"]
+            on_lock = lock_digests(history, day)
         except (OSError, ValueError, KeyError, TypeError) as e:
             errs.append(f"notes: confirms {run}, whose manifest is unreadable ({e})")
             continue
         if other != digest:
             errs.append(f"notes: confirms {run}, which ran on {other}, not this run's {digest}")
+        # The original, on the lock on its own date: else two runs on an image
+        # the lock never allowed could confirm each other (#262).
+        elif day >= m["date"]:
+            errs.append(f"notes: confirms {run}, which is not earlier than this run")
+        elif on_lock is not None and other not in on_lock:
+            errs.append(f"notes: confirms {run}, which is itself off the lock on {day}")
     return errs
 
 
@@ -2431,6 +2440,39 @@ def _lock_self_test(expect, failures, example, arms):
                 other,
                 notes=f"confirms: {older}",
                 campaign="confirm-other",
+            )
+            # two runs on a digest the lock never allowed (#262)
+            pair = ("2026-12-05-never-a", "2026-12-06-never-b")
+            for _ in range(2):  # the second time round both exist
+                for me, confirmed, needle in (
+                    (pair[0], pair[1], "which is no other run"),
+                    (pair[1], pair[0], "which is itself off the lock"),
+                ):
+                    if os.path.isdir(os.path.join(root, pair[1])) and me == pair[0]:
+                        needle = "which is not earlier"
+                    lock_only(
+                        f"{me} confirms {confirmed}",
+                        needle,
+                        me[:10],
+                        other,
+                        notes=f"confirms: {confirmed}",
+                        campaign=me[11:],
+                    )
+            lock_only(
+                "confirms a confirmation run",
+                "which is itself off the lock",
+                "2026-12-07",
+                old,
+                notes="confirms: 2026-12-02-confirm-ok",
+                campaign="confirm-chain",
+            )
+            lock_only(
+                "confirms a run of the same day",
+                "which is not earlier",
+                "2026-12-02",
+                old,
+                notes="confirms: 2026-12-02-confirm-ok",
+                campaign="confirm-same-day",
             )
     with tempfile.TemporaryDirectory() as empty:
         try:
