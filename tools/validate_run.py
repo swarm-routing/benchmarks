@@ -386,7 +386,8 @@ def attacker_params(params):
 
 
 ATTACK_LINE = re.compile(r"^##DIAG## (\d+) (\S+) attack (.*)$", re.M)
-HOP_TX = re.compile(r"^##DROPID## (\d+) (\S+) hopTx=(\d+)", re.M)
+HOP_TX = re.compile(r"^##DROPID## (\d+) (\S+) hopTx=([0-9]{1,18})(?!\S)", re.M)
+COUNT = re.compile(r"[0-9]{1,18}")
 
 
 def attack_errors(scen, seeds, texts):
@@ -400,7 +401,7 @@ def attack_errors(scen, seeds, texts):
         for seed, arm, body in ATTACK_LINE.findall(text):
             kv = _kv(body)
             relayed, dropped = kv.get("relayed", ""), kv.get("dropped", "")
-            if not (relayed.isdigit() and dropped.isdigit()):
+            if not (COUNT.fullmatch(relayed) and COUNT.fullmatch(dropped)):
                 errs.append(f"{scen['name']} {arm} seed {seed}: malformed attack line: {body}")
                 continue
             if int(seed) in books.setdefault(arm, {}):
@@ -413,12 +414,23 @@ def attack_errors(scen, seeds, texts):
         where = f"{scen['name']} {arm}: not measurable"
         if set(seeds) - set(got):
             errs.append(f"{where}: no attack line for seeds {_ranges(set(seeds) - set(got))}")
-        elif not any(dropped for _, dropped in got.values()):
+        elif not any(got[s][1] for s in seeds):
             errs.append(f"{where}: the attackers dropped nothing over all seeds")
+        if set(got) - set(seeds):
+            errs.append(
+                f"{where}: attack lines for seeds {_ranges(set(got) - set(seeds))}, "
+                "not the manifest's"
+            )
         kept = {s for s, (relayed, dropped) in got.items() if dropped != relayed}
         if kept and "grayhole" not in attacker_params(scen["parameters"]):
             errs.append(f"{where}: a blackhole forwarded data (seeds {_ranges(kept)})")
         # An attacker is asked to forward at most every data frame sent.
+        unsent = {s for s in got if (arm, s) not in sent}
+        if unsent:
+            errs.append(
+                f"{where}: no ##DROPID## hopTx count for seeds {_ranges(unsent)}, so the frames "
+                "the attackers relayed cannot be checked against the frames sent"
+            )
         over = {s for s, (relayed, _) in got.items() if relayed > sent.get((arm, s), relayed)}
         if over:
             errs.append(
@@ -2796,7 +2808,7 @@ def self_test():
             ).replace("firstRun=1\n", f"firstRun=1{keys}\n", 1),
         )
 
-    def attack_lines(drop=None, relay=lambda arm, seed: 5, skip=()):
+    def attack_lines(drop=None, relay=lambda arm, seed: 5, skip=(), sent=" hopTx=900"):
         drop = drop or relay  # a blackhole drops all it is asked to forward
         return [
             line
@@ -2804,7 +2816,7 @@ def self_test():
             for s in seeds
             if (arm, s) not in skip
             for line in (
-                f"##DROPID## {s} {arm} hopTx=900 hopRx=800",
+                f"##DROPID## {s} {arm}{sent} hopRx=800",
                 f"##DIAG## {s} {arm} attack relayed={relay(arm, s)} dropped={drop(arm, s)}",
             )
         ]
@@ -2834,6 +2846,14 @@ def self_test():
         edit, cell = attacked(key, value, keys)
         case(f"attacked cell: {name}", needle, edit, cell=cell)
     first, last = arms[0], arms[-1]
+    stray_seed = [
+        line
+        for a in arms
+        for line in (
+            f"##DROPID## 99 {a} hopTx=900 hopRx=800",
+            f"##DIAG## 99 {a} attack relayed=5 dropped=5",
+        )
+    ]
     for name, needle, lines in (
         (
             "one seed without a drop",
@@ -2862,7 +2882,32 @@ def self_test():
             attack_lines(relay=lambda a, s: 901 if (a, s) == (first, seeds[1]) else 5),
         ),
         ("a malformed attack line", "malformed attack line", attack_lines(drop=lambda a, s: "x")),
+        (
+            "a digit int() refuses",
+            "malformed attack line",
+            attack_lines(drop=lambda a, s: "\u00b2"),
+        ),
         ("a second attack line", "a second attack line", attack_lines() * 2),
+        (
+            "a drop only in a seed the run does not have",
+            f"{last}: not measurable: the attackers dropped nothing over all seeds",
+            attack_lines(relay=lambda a, s: 0) + stray_seed,
+        ),
+        (
+            "attack lines for a seed the run does not have",
+            f"{first}: not measurable: attack lines for seeds 99, not the manifest's",
+            attack_lines() + stray_seed,
+        ),
+        (
+            "no count of the frames sent",
+            f"{first}: not measurable: no ##DROPID## hopTx count for seeds",
+            attack_lines(sent=""),
+        ),
+        (
+            "a malformed count of the frames sent",
+            f"{first}: not measurable: no ##DROPID## hopTx count for seeds",
+            attack_lines(sent=" hopTx=9x"),
+        ),
     ):
         case(
             f"attacked cell: {name}",

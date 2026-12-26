@@ -34,6 +34,7 @@ tools/overview.py               verdicts/latest.json, history.json and OVERVIEW.
 tools/verdicts.py               verdicts/<run>.json from runs/ with the pinned readers (`make reader`; a bump appends to `READERS`, README "Verdicts"); `check` fails on drift (#89) — MIT OR GPL-2.0-only
 tools/release_run.py            a release trigger's payload -> one ns3-campaign plan per protocol, from suites/global.toml, and `record`, the collected run made a release run (#24; release-run.yml) — MIT OR GPL-2.0-only
 tools/attack_fires.py           one seed per arm of an attacked cell, before an attack-grid run: does the attack fire? (#117) — MIT OR GPL-2.0-only
+tools/dispatch_cells.sh         release-run.yml's cell dispatch: calls the campaign driver again at its cap, never cuts a call short — MIT OR GPL-2.0-only
 tools/release/                  the dataset release (#39): dist.sh (`make dist`: benchmarks-<ver>.tar.gz), runs_notes.py
                                 (Commitizen's pre-bump hook: the runs a release adds, with their pins, into CHANGELOG.md) — MIT OR GPL-2.0-only
 .cz.toml, CITATION.cff          SemVer releases through swarm-routing/.github's reusable-release.yml (release.yml); type: dataset
