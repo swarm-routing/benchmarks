@@ -48,7 +48,9 @@ stock = ["olsr", "dsdv"]
 # changes an attacker (maintainer decision on #117, 2026-11-16). The format
 # cannot say the second half: a tool release that changes no attacker is
 # skipped by hand.
-triggers = ["protocol-release", "tool-release"]
+# None yet: the definition's protocol-release and tool-release are switched on
+# by the pull request that makes release-run.yml run the one-seed check.
+triggers = []
 
 # Runner-minutes one plan (one protocol, every family and arm) may take:
 # accepted with the definition, twice its estimate of about 1,480. ns3-campaign
