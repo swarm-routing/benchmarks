@@ -1,0 +1,66 @@
+{
+  "schema_version": 2,
+  "provenance": "pre-org",
+  "cell": "sagin-walker16-geo-greedy-v240",
+  "family": "sagin",
+  "source": {
+    "repo": "swarm-routing/AntHocNet",
+    "tag": "v2.6.1",
+    "commit": "7faa3f9043a18d14913501a1d053201808c6041d",
+    "path": "results/cells/sagin-walker16-geo-greedy-v240.txt",
+    "sha256": "58218dc18868b8582358489b26d1e9cd2cf15446184de6d3d0a49b408f44658f"
+  },
+  "measured": [
+    {
+      "commit": "cd4a765c009377ded9c5297b18d1022bcdebac01",
+      "ref": "main",
+      "run_ids": [
+        39590032519
+      ],
+      "contains_fix": true,
+      "ancestry": "git"
+    }
+  ],
+  "images": [
+    {
+      "role": "run",
+      "ref": "ghcr.io/danieljoppi/ns3:3.48",
+      "digest": "sha256:8b5a0e308dd4bbb55b3124cfff18f24746ba598646f90f24d38a6e4bfdf06c65",
+      "verified": false,
+      "digest_source": "https://github.com/swarm-routing/AntHocNet/blob/77e71237e178966ee50962f0dd6333b1a9a9a571/docker/README.md",
+      "digest_read": "2026-11-11"
+    }
+  ],
+  "arms": [
+    {
+      "arm": "geo-greedy",
+      "seeds": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20
+      ]
+    }
+  ],
+  "markers": {
+    "schema_version": 1
+  },
+  "defects": [],
+  "invalid": []
+}

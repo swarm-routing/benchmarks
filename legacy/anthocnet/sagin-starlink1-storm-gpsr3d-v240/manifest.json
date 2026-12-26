@@ -1,0 +1,88 @@
+{
+  "schema_version": 2,
+  "provenance": "pre-org",
+  "cell": "sagin-starlink1-storm-gpsr3d-v240",
+  "family": "sagin",
+  "source": {
+    "repo": "swarm-routing/AntHocNet",
+    "tag": "v2.6.1",
+    "commit": "7faa3f9043a18d14913501a1d053201808c6041d",
+    "path": "results/cells/sagin-starlink1-storm-gpsr3d-v240.txt",
+    "sha256": "e3a762843221c4fead1354e6d723af950d29dd1a0ac5b39bd332f6a9de013c3d"
+  },
+  "measured": [
+    {
+      "commit": "770c85b799fce75cf6b629c89620025814adec75",
+      "ref": "main",
+      "run_ids": [
+        39659994430,
+        39660015745
+      ],
+      "contains_fix": true,
+      "ancestry": "git"
+    },
+    {
+      "commit": "ec2b79aeb8b46768b37d0fa7f0718917ae0c89ab",
+      "ref": "main",
+      "run_ids": [
+        39668515690,
+        39668539264,
+        39668561127,
+        39668584658,
+        39668607713,
+        39677036360,
+        39677055347,
+        39677075843
+      ],
+      "contains_fix": true,
+      "ancestry": "git"
+    }
+  ],
+  "images": [
+    {
+      "role": "run",
+      "ref": "ghcr.io/danieljoppi/ns3:3.48",
+      "digest": "sha256:8b5a0e308dd4bbb55b3124cfff18f24746ba598646f90f24d38a6e4bfdf06c65",
+      "verified": false,
+      "digest_source": "https://github.com/swarm-routing/AntHocNet/blob/77e71237e178966ee50962f0dd6333b1a9a9a571/docker/README.md",
+      "digest_read": "2026-11-11"
+    }
+  ],
+  "arms": [
+    {
+      "arm": "gpsr3d",
+      "seeds": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20
+      ]
+    }
+  ],
+  "markers": {
+    "schema_version": 1
+  },
+  "defects": [
+    {
+      "kind": "multi-commit",
+      "detail": "2 commits"
+    }
+  ],
+  "invalid": []
+}
