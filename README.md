@@ -109,7 +109,9 @@ is a complete example (its digests and commits are made up).
      `.github`'s `main`, in `~/.cache/swarm-routing/ns3-image-lock`. To use
      another clone, pass `--ns3-lock DIR`, or set `NS3_IMAGE_LOCK_REPO`
      (`make ns3-lock` then fetches into it). A shallow clone is refused:
-     `make ns3-lock` deepens one.
+     `make ns3-lock` deepens one. An outdated clone is not detected, and
+     may accept an image the lock has since replaced: run `make ns3-lock`
+     before a direct `validate_run.py` call (`make check` and CI do).
    - Without the clone, `check` and `all` fail; they do not skip the rule.
    - A run dated before the lock's first version predates the rule.
    - Legacy cells are never checked.
