@@ -180,8 +180,9 @@ to blackhole and grayhole nodes:
 - DSDV joins OLSR as a stock arm;
 - a protocol release and a tool release run it. A tool release that changes no
   attacker is skipped by hand;
-- before an arm's 20 seeds, one seed must show the attack firing on it. Run
-  this on the campaign image, between `ns3-campaign build` and `dispatch`:
+- before an arm's 20 seeds, one seed must show the attack firing on it. The
+  release-run workflow checks this between `build` and `dispatch`, and by hand
+  it is:
 
   ```bash
   python3 -I tools/attack_fires.py plan.toml \
@@ -189,8 +190,8 @@ to blackhole and grayhole nodes:
   ```
 
   It runs every arm of the plan alone on the cell with the most attackers and
-  exits 1 when one is `NOT MEASURABLE`. That arm is reported so, never as
-  unharmed.
+  exits 1 when one is `NOT MEASURABLE`, which stops the release run. That arm is
+  reported so, never as unharmed.
 
 A family may set `blocks`, the number of jobs a plan splits its seeds over, for
 a cell whose seeds do not fit one job.
@@ -413,8 +414,10 @@ off, then records each plan, one plan after another. The job `run` uses
 swarm-routing/sim-tools' `ns3-campaign`, pinned by commit in the workflow, to:
 
 1. build the campaign image from the plan's text (`build --inline`);
-2. dispatch every cell on it by digest, at the plan's cap, and wait for them;
-3. collect `runs/<date>-<trigger>-<arm>-<subject>/`.
+2. for a plan with attackers, check with one seed per arm that the attack
+   fires (`tools/attack_fires.py`, "Suites" above);
+3. dispatch every cell on it by digest, at the plan's cap, and wait for them;
+4. collect `runs/<date>-<trigger>-<arm>-<subject>/`.
 
 Then:
 

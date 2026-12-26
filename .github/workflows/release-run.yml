@@ -229,6 +229,15 @@ jobs:
           rc=0; GH_TOKEN="$BOT_TOKEN" timeout 50m bash -c "$(declare -f campaign); campaign build plans/$NAME.toml --inline" || rc=$?
           if [ "$rc" = 124 ]; then GH_TOKEN="$READ_TOKEN" campaign build "plans/$NAME.toml" --inline
           elif [ "$rc" != 0 ]; then exit "$rc"; fi
+      - name: The attack fires on every arm (one seed; a plan without attackers has nothing to check, #117)
+        # An arm the attackers drop nothing of is not measurable, and its 20
+        # seeds would read as unharmed: the job stops here for a decision.
+        timeout-minutes: 45  # about 5 minutes per arm, four at once, and the image pull
+        env:
+          NAME: ${{ matrix.name }}
+        run: |
+          image=$(jq -re .image "$RUNNER_TEMP/work/$NAME/state.json")
+          python3 -I tools/attack_fires.py "plans/$NAME.toml" --image "$image" --jobs 4
       - name: Bot token (the cells)
         id: bot-cells
         timeout-minutes: 2
@@ -237,17 +246,42 @@ jobs:
           app-id: ${{ secrets.BOT_APP_ID }}
           private-key: ${{ secrets.BOT_APP_PRIVATE_KEY }}
           fallback-token: ${{ secrets.ORG_BOT_TOKEN }}
-      - name: Dispatch the cells, wait for them, collect
+      - name: Dispatch the cells
+        id: cells
         env:
           BOT_TOKEN: ${{ steps.bot-cells.outputs.token }}
+          NAME: ${{ matrix.name }}
+        run: |
+          campaign() { PYTHONPATH="$RUNNER_TEMP/sim-tools/python" python3 -P -m ns3_tool.campaign "$@" --work "$RUNNER_TEMP/work/$NAME"; }
+          # A plan with more jobs than its cap (attack-grid: 15 against 12)
+          # waits for free places. Past 50 minutes the rest is sent by the
+          # next steps on a fresh token; `dispatch` skips what it has sent.
+          rc=0; GH_TOKEN="$BOT_TOKEN" timeout 50m bash -c "$(declare -f campaign); campaign dispatch plans/$NAME.toml --wait" || rc=$?
+          if [ "$rc" = 124 ]; then echo "more=true" >> "$GITHUB_OUTPUT"
+          elif [ "$rc" != 0 ]; then exit "$rc"; fi
+      - name: Bot token (the remaining cells)
+        id: bot-rest
+        if: steps.cells.outputs.more == 'true'
+        timeout-minutes: 2
+        uses: swarm-routing/.github/.github/actions/bot-token@9edaf97923a408b72e22d7ec658a8e5a7ed604af # main@2026-12-25
+        with:
+          app-id: ${{ secrets.BOT_APP_ID }}
+          private-key: ${{ secrets.BOT_APP_PRIVATE_KEY }}
+          fallback-token: ${{ secrets.ORG_BOT_TOKEN }}
+      - name: Dispatch the remaining cells
+        if: steps.cells.outputs.more == 'true'
+        timeout-minutes: 58  # the token's hour
+        env:
+          GH_TOKEN: ${{ steps.bot-rest.outputs.token }}
+          NAME: ${{ matrix.name }}
+        run: PYTHONPATH="$RUNNER_TEMP/sim-tools/python" python3 -P -m ns3_tool.campaign dispatch "plans/$NAME.toml" --wait --work "$RUNNER_TEMP/work/$NAME"
+      - name: Wait for the cells, collect
+        env:
           GH_TOKEN: ${{ github.token }}
           NAME: ${{ matrix.name }}
         run: |
           campaign() { PYTHONPATH="$RUNNER_TEMP/sim-tools/python" python3 -P -m ns3_tool.campaign "$@" --work "$RUNNER_TEMP/work/$NAME"; }
           plan="plans/$NAME.toml"
-          # A plan's jobs fit under its cap (2 to 4 against 12), so dispatch
-          # sends them all at once, well inside the token's hour.
-          GH_TOKEN="$BOT_TOKEN" campaign dispatch "$plan" --wait
           # Wait until a status read succeeds and shows no cell still active;
           # a failed read is retried, 10 in a row fail the job.
           fails=0
