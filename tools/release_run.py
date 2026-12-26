@@ -377,7 +377,8 @@ def record(run_dir, commit, runs_root=RUNS_DIR):
     `# suite:` line) at `commit`, the commit that planned it (validate_run.py
     then checks the run against that version), the plan stays in the run as
     `other`, and the notes carry the plan's trigger, before any line added by
-    hand (#265). Running it again changes nothing (golden rule 5). Only a run directory directly under `runs_root`
+    hand (#265). A `confirms:` line is not carried over: it excuses an image off
+    the lock, so a person adds it after recording (#262). Running it again changes nothing (golden rule 5). Only a run directory directly under `runs_root`
     (runs/) is written: the path is rebuilt from its checked name, never taken
     as given."""
     if not COMMIT.match(commit):
@@ -414,8 +415,13 @@ def record(run_dir, commit, runs_root=RUNS_DIR):
         "tools/release_run.py generated from the suite the preregistration pins.\n"
         f"trigger: {trigger}"
     )
-    own = notes.splitlines()
-    m["notes"] = "\n".join(own + [x for x in m.get("notes", "").splitlines() if x not in own])
+    own, old = notes.split("\n"), m.get("notes") or notes
+    added = [
+        x
+        for x in old.split("\n")
+        if x.rstrip("\r") not in own and not x.strip().startswith("confirms:")
+    ]
+    m["notes"] = "\n".join(own + added)
     with open(path, "w", encoding="utf-8") as f:
         json.dump(m, f, indent=2)
         f.write("\n")
@@ -899,11 +905,16 @@ def self_test():
         record(run, _ARA, runs)
         with open(mpath, encoding="utf-8") as f:
             expect("record is idempotent", f.read(), once)
-        added = f"{m['notes']}\nDispatched by hand."
-        collect({**m, "notes": added})
-        record(run, _ARA, runs)
-        with open(mpath, encoding="utf-8") as f:
-            expect("record keeps an added note", json.load(f)["notes"], added)
+        for what, old, new in (
+            ("an added note", "\nDispatched by hand.", None),
+            ("its line endings", "\nBy hand.\r\nTwo\u2028lines.\n", None),
+            ("no confirms line", "\nBy hand.\nconfirms: 2026-01-01-x", "\nBy hand."),
+        ):
+            collect({**m, "notes": m["notes"] + old})
+            record(run, _ARA, runs)
+            with open(mpath, encoding="utf-8") as f:
+                want = m["notes"] + (old if new is None else new)
+                expect(f"record keeps {what}", json.load(f)["notes"], want)
         refused("record short commit", lambda: record(run, _ARA[:7], runs), "not a 40-character")
         refused("record other suite pin", lambda: record(run, "f" * 40, runs), "is neither")
         collect({**collected, "preregistration": {"url": "https://github.com/x/issues/1"}})

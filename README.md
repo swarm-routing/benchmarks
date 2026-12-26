@@ -124,7 +124,8 @@ is a complete example (its digests and commits are made up).
 
    That run must exist under `runs/`, be of an earlier date, and have run on
    the same base digest while the lock named it. A confirmation run cannot be
-   confirmed itself: name the original.
+   confirmed itself: name the original. Add the line after
+   `release_run.py record`, which does not carry it over.
 5. **PR.** One run per PR. CI validates every run and refuses any change to a
    merged one.
 

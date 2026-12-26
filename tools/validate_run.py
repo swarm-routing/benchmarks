@@ -421,15 +421,18 @@ def controls(m):
 PAIR_FREE = {*ATTACKER_KEYS, "runs", "firstRun"}
 
 
-def cell_settings(texts):
+def cell_settings(texts, numeric=()):
     """{(arm, seed): its settings} of a scenario's cell files: the ##CONFIG## and
-    ##ARGS## lines of the block that holds its ##RUN## row, without PAIR_FREE."""
+    ##ARGS## lines of the block that holds its ##RUN## row, without PAIR_FREE.
+    The keys in `numeric` are read by value (900.0 is 900)."""
     out = {}
 
     def fields(prefix, pairs):
         got = {k: v for k, v in pairs if k not in PAIR_FREE}  # the last one wins, as in the harness
         if "protocols" in got:
             got["protocols"] = ",".join(sorted(got["protocols"].split(",")))
+        for k in got.keys() & set(numeric):
+            got[k] = f"{float(got[k]):.15g}" if _number(got[k]) else got[k]
         return {f"{prefix}{k}={v}" for k, v in got.items()}
 
     for text in texts:
@@ -446,8 +449,8 @@ def cell_settings(texts):
             elif name == "ARGS":
                 opts = [t[2:].partition("=") for t in toks if t.startswith("--")]
                 block |= fields("--", [(k, v if eq else "true") for k, eq, v in opts])
-            elif name == "RUN" and len(toks) > 1:
-                rows.append((toks[1], toks[0]))
+            elif name == "RUN" and len(toks) > 1 and COUNT.fullmatch(toks[0]):
+                rows.append((toks[1], int(toks[0])))  # another seed: reported by cell_errors
     return out
 
 
@@ -455,9 +458,10 @@ def pair_errors(m, texts):
     """Each attacked cell against its control, as the cells recorded what they ran:
     only the attackers may differ, else their difference is not the attack's (#265).
     `texts` maps a scenario to its cell files."""
-    errs = []
+    errs, scens = [], {s["name"]: s for s in m["scenarios"]}
     for name, control in controls(m)[0].items():
-        attacked, base = cell_settings(texts[name]), cell_settings(texts[control])
+        numeric = [k for k, v in scens[name]["parameters"].items() if TYPES["number"](v)]
+        attacked, base = (cell_settings(texts[s], numeric) for s in (name, control))
         found = {}  # what differs -> the seeds; a missing seed is reported elsewhere
         for arm, seed in sorted(set(attacked) & set(base)):
             a, b = attacked[arm, seed], base[arm, seed]
@@ -467,7 +471,7 @@ def pair_errors(m, texts):
         for (arm, what), seeds in found.items():
             errs.append(
                 f"{name} {arm}: its cell and the control {control} differ in more than the "
-                f"attackers: {what} (seeds {_ranges({int(s) for s in seeds if s.isdigit()})})"
+                f"attackers: {what} (seeds {_ranges(seeds)})"
             )
     return errs
 
@@ -3221,6 +3225,7 @@ def self_test():
             "- against attr X=1 (seeds",
             ran("firstRun=1\n", "firstRun=1\n##CONFIG## attr X=1\n"),
         ),
+        ("the same time as 900.0", None, ran("firstRun=1\n", "firstRun=1 time=900.0\n")),
         ("other seed slices", None, ran(half, f"{slice2}\n{half}")),
         (
             "another speed in one seed slice",
@@ -3252,6 +3257,19 @@ def self_test():
         if cell_settings([one_row + args_a]) != cell_settings([one_row + args_a + " --speed=1"])
         else ["the same"],
         None,
+    )
+    case(
+        "attacked cell against its control: a seed spelled 01",
+        "- against attr X=1 (seeds 1)",
+        with_control(hole),
+        extra_files=ran(
+            f"##RUN## {seeds[0]} {first} ",
+            f"##CONFIG## scenario=paper nNodes=50 time=900 runs=1 firstRun=1\n"
+            f"##CONFIG## attr X=1\n##RUN## 0{seeds[0]} {first} 95.1 18.4 258.5 12.51 6.06 27.79 "
+            "2.5 120.5 7.7219\n##CONFIG## scenario=paper nNodes=50 time=900 runs=19 firstRun=2\n"
+            "# was: ",
+        ),
+        cell=attacked_cell,
     )
     case(
         "attacked cell: a control with 50.0 nodes for 50",
