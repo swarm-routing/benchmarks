@@ -101,6 +101,7 @@ import datetime
 import hashlib
 import io
 import json
+import math
 import os
 import re
 import shutil
@@ -1116,8 +1117,78 @@ REASON_460 = (
 )
 
 
+# Schema version 2 adds these defect kinds; version 1 manifests stay valid
+# without them (merged cells are immutable), and cannot declare them.
+LEGACY_VERSION = 2
+LEGACY_V2_KINDS = ("no-config", "sd-check")
+
+
 def _kv(body):
     return dict(t.split("=", 1) for t in body.split() if "=" in t[1:])
+
+
+# The harness's "# stddev <arm> pdr=.. delay=.." line against the sample standard
+# deviation of the arm's ##RUN## rows: ns3-tools v0.1.0 bench_parse's column
+# mapping check (parse_stddev, mapping_check), same rows, same tolerance, so that
+# a cell it rejects is recomputed as an sd-check defect without the reader.
+SD_RUN = re.compile(r"##RUN##\s+(\d+)\s+([A-Za-z][\w-]*)\s+(\S.*)$")
+SD_LINE = re.compile(r"^#\s+stddev\s+([A-Za-z][\w-]*)\s+(\S.*)$")
+# metric -> (its ##RUN## column, the half-ulps bench_parse allows for printing it
+# in the row and in the "# stddev" line)
+SD_METRICS = {
+    "pdr": (0, 0.05 + 0.005),
+    "delay": (1, 0.05 + 0.05),
+    "delay99": (2, 0.05 + 0.05),
+    "nrl": (4, 0.005 + 0.0005),
+    "nrl_bytes": (8, 0.00005 + 0.0005),
+}
+
+
+def _float(tok):
+    try:
+        return float(tok)
+    except ValueError:
+        return None
+
+
+def legacy_sd_check(text):
+    """(values checked, ["<arm> <metric>", ...] of those the rows do not reproduce)."""
+    runs, lines, pending = {}, [], {}
+    for line in text.splitlines():
+        r = SD_RUN.search(line)
+        if r:
+            seed, arm = int(r.group(1)), r.group(2)
+            pending.setdefault(arm, set()).add(seed)
+            row = [_float(t) for t in r.group(3).split()]
+            if row[0] is not None and math.isfinite(row[0]):
+                runs.setdefault(arm, {})[seed] = row
+            continue
+        s = SD_LINE.match(line.strip())
+        if not s:
+            continue
+        vals = {k: _float(v) for k, v in _kv(s.group(2)).items()}
+        vals = {k: v for k, v in vals.items() if v is not None}
+        if vals:
+            lines.append((s.group(1), vals, pending.pop(s.group(1), set())))
+    checks, fails = 0, []
+    for arm, vals, block in lines:
+        rows = runs.get(arm, {})
+        # several lines: one per seed slice, each over the rows printed since the last
+        if block and sum(1 for x in lines if x[0] == arm) > 1:
+            rows = {s: r for s, r in rows.items() if s in block}
+        for metric, (col, ulp) in SD_METRICS.items():
+            if metric not in vals:
+                continue
+            xs = [r[col] for r in rows.values() if len(r) > col and r[col] is not None]
+            xs = [x for x in xs if math.isfinite(x)]
+            if len(xs) < 2:
+                continue
+            mean = sum(xs) / len(xs)
+            sd = math.sqrt(sum((x - mean) ** 2 for x in xs) / (len(xs) - 1))
+            checks += 1
+            if abs(sd - vals[metric]) > ulp + 0.01 * max(sd, vals[metric]):
+                fails.append(f"{arm} {metric}")
+    return checks, fails
 
 
 def legacy_scan(text, contract):
@@ -1148,7 +1219,13 @@ def legacy_scan(text, contract):
                 continue
             prov.append(_kv(body))
         present.add(name)
-    return {"garbled": garbled, "present": present, "prov": prov, "rows": rows}
+    return {
+        "garbled": garbled,
+        "present": present,
+        "prov": prov,
+        "rows": rows,
+        "sd": legacy_sd_check(text),
+    }
 
 
 def _split_image(value):
@@ -1183,6 +1260,15 @@ def legacy_derived(scan):
         defects.append({"kind": "garbled-marker", "detail": "lines " + _ranges(scan["garbled"])})
     if not scan["prov"]:
         defects.append({"kind": "no-prov", "detail": "no ##PROV## line"})
+    if "CONFIG" not in scan["present"]:
+        defects.append({"kind": "no-config", "detail": "no ##CONFIG## line"})
+    checks, fails = scan["sd"]
+    if fails:
+        detail = (
+            f"{len(fails)} of {checks} '# stddev' values not reproduced from the ##RUN## rows: "
+            + ", ".join(dict.fromkeys(fails))
+        )
+        defects.append({"kind": "sd-check", "detail": detail})
     if len(measured) > 1:
         defects.append({"kind": "multi-commit", "detail": f"{len(measured)} commits"})
     for a, s in sorted(scan["rows"].items()):
@@ -1196,8 +1282,10 @@ def legacy_derived(scan):
 
 
 def legacy_missing(scan, contract):
-    """Required markers a cell lacks, other than ##PROV## (a declared no-prov defect)."""
-    return [x for x in contract["required"] if x != "PROV" and x not in scan["present"]]
+    """Required markers a cell lacks, other than ##PROV## and ##CONFIG## (declared
+    no-prov and no-config defects)."""
+    declared = ("PROV", "CONFIG")
+    return [x for x in contract["required"] if x not in declared and x not in scan["present"]]
 
 
 def legacy_invalid(scan, measured):
@@ -1283,6 +1371,10 @@ def legacy_cell_errors(cell_dir):
             )
     if m["arms"] != arms:
         errs.append("arms: not the cell's ##RUN## arms and seeds")
+    if m["schema_version"] < 2:
+        newer = {d["kind"] for d in m["defects"] + defects} & set(LEGACY_V2_KINDS)
+        if newer:
+            errs.append(f"defects: {', '.join(sorted(newer))} needs schema_version 2")
     if _norm(m["defects"]) != _norm(defects):
         errs.append(f"defects: declared {_norm(m['defects'])}, found {_norm(defects)}")
     inv, want_inv = m["invalid"], legacy_invalid(scan, m["measured"])
@@ -1406,7 +1498,7 @@ def legacy_build(cell, family, source, text, ancestry, records):
             }
         )
     return {
-        "schema_version": 1,
+        "schema_version": LEGACY_VERSION,
         "provenance": "pre-org",
         "cell": cell,
         "family": family,
@@ -1753,6 +1845,61 @@ def _legacy_self_test(expect):
         with open(mp, "w", encoding="utf-8") as f:
             json.dump(m, f)
 
+    # schema_version 2: no-config and sd-check, recomputed like the other defects
+    def sd_text(*lines, seeds=range(1, 21)):
+        rows = [f"##RUN## {s} anthocnet {90 + s % 2}.0 18.4 258.5 12.51 6.06" for s in seeds]
+        text = _legacy_cell_text(post, arms=("aodv",))
+        return text + "\n".join([*rows, *lines]) + "\n"
+
+    def kinds(text):
+        with tempfile.TemporaryDirectory() as root:
+            return [d["kind"] for d in build(root, "fam-x", text)[1]["defects"]]
+
+    def as_v1(m):
+        m.update(schema_version=1)
+
+    no_config = _legacy_cell_text(post).replace("##CONFIG##", "# config")
+    # 20 rows alternating 90/91: sample standard deviation 0.513
+    sd_ok = sd_text("# stddev anthocnet pdr=0.51 delay=0.0 nrl=0.000")
+    sd_bad = sd_text("# stddev anthocnet pdr=0.90 delay=0.0 nrl=0.000")
+    for name, text, want in (
+        ("no ##CONFIG## line", no_config, ["no-config"]),
+        ("a '# stddev' line the rows reproduce", sd_ok, []),
+        ("a '# stddev' line they do not", sd_bad, ["sd-check"]),
+        # a slice's line covers its own rows only: seeds 21-22 alone give 0.71
+        (
+            "one '# stddev' line per seed slice",
+            sd_ok
+            + "##RUN## 21 anthocnet 91.0 18.4 258.5 12.51 6.06\n"
+            + "##RUN## 22 anthocnet 90.0 18.4 258.5 12.51 6.06\n"
+            + "# stddev anthocnet pdr=0.71\n",
+            [],
+        ),
+        ("an arm with one row is not checked", sd_text("# stddev aodv2 pdr=9.9"), []),
+    ):
+        got = kinds(text)
+        expect(f"legacy: {name}", [] if got == want else [f"{got}, not {want}"], None)
+        case(f"{name} validates", None, text)
+    case("version 1 stays valid", None, _legacy_cell_text(post), as_v1)
+    case("no-config under version 1", "no-config needs schema_version 2", no_config, as_v1)
+    case("sd-check under version 1", "sd-check needs schema_version 2", sd_bad, as_v1)
+    case(
+        "version 3", "schema_version", _legacy_cell_text(post), lambda m: m.update(schema_version=3)
+    )
+    for name, text in (("no-config", no_config), ("sd-check", sd_bad)):
+        case(f"{name} undeclared", "defects: declared", text, lambda m: m.update(defects=[]))
+        case(
+            f"{name} stale",
+            "defects: declared",
+            _legacy_cell_text(post),
+            lambda m, k=name: m["defects"].append({"kind": k, "detail": "x"}),
+        )
+    case(
+        "sd-check with another detail",
+        "defects: declared",
+        sd_bad,
+        lambda m: m["defects"][0].update(detail="rounding"),
+    )
     case("no ##RUN## rows", "no ##RUN## line", _legacy_cell_text(post), after=strip_runs)
     case(
         "conflicting PROV digests",
