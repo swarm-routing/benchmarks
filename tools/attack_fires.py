@@ -83,6 +83,9 @@ def docker(image, line):
     return r.returncode, r.stdout if r.returncode == 0 else r.stderr
 
 
+COUNT = re.compile(r"[0-9]{1,18}")
+
+
 def judge(arm, seed, rc, text):
     """(fires, the arm's line)."""
     if rc:
@@ -93,14 +96,18 @@ def judge(arm, seed, rc, text):
         return False, f"NOT MEASURABLE  {arm} {len(hits)} attack lines for seed {seed}, not 1"
     books = dict(t.split("=", 1) for t in hits[0].split() if "=" in t)
     relayed, dropped = books.get("relayed", ""), books.get("dropped", "")
-    if not (relayed.isdigit() and dropped.isdigit()):
+    if not (COUNT.fullmatch(relayed) and COUNT.fullmatch(dropped)):
         return False, f"NOT MEASURABLE  {arm} malformed attack line: {hits[0]}"
     if int(dropped) == 0:
         return False, f"NOT MEASURABLE  {arm} the attackers dropped nothing (relayed={relayed})"
     # An attacker is asked to forward at most every data frame sent (hopTx).
     # More means it also counts, and drops, frames it only overheard.
-    sent = re.search(rf"^##DROPID## {seed} {re.escape(arm)} hopTx=(\d+)", text, re.M)
-    if sent and int(relayed) > int(sent[1]):
+    sent = re.search(
+        rf"^##DROPID## {seed} {re.escape(arm)} hopTx=([0-9]{{1,18}})(?!\S)", text, re.M
+    )
+    if not sent:
+        return False, f"NOT MEASURABLE  {arm} no hopTx count to check relayed={relayed} against"
+    if int(relayed) > int(sent[1]):
         return False, (
             f"NOT MEASURABLE  {arm} relayed={relayed} of only {sent[1]} data frames sent: "
             "the attackers count overheard frames"
@@ -149,7 +156,7 @@ def self_test():
         seen.append((ref, line))
         arm = re.search(r"--protocols=(\S+)", line)[1]
         return {
-            "good": (0, "##RUN## 3 good 90\n" + diag.format("good", 7, 7)),
+            "good": (0, "##DROPID## 3 good hopTx=9 hopRx=9\n" + diag.format("good", 7, 7)),
             "own-header": (0, diag.format("own-header", 0, 0)),
             "silent": (0, "##RUN## 3 silent 90\n"),
             "broken": (1, "trace\nno such arm\n"),
@@ -185,6 +192,8 @@ def self_test():
     for hop_tx, fires in ((44688, False), (161816, True)):
         text = sent.format(hop_tx) + "##DIAG## 1 a attack relayed=161816 dropped=161816\n"
         expect(f"relayed against hopTx={hop_tx}", judge("a", 1, 0, text)[0], fires)
+    alone = "##DIAG## 1 a attack relayed=5 dropped=5\n"
+    expect("no hopTx count", judge("a", 1, 0, alone)[0], False)
     for name, cell, ref in (
         ("unknown cell", "x", image),
         ("a cell without attackers", "control", image),
