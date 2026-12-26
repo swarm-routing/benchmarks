@@ -438,7 +438,8 @@ def attack_errors(scen, seeds, texts):
                 errs.append(f"{scen['name']} {arm} seed {seed}: a second attack line")
             books[arm][int(seed)] = int(relayed), int(dropped)
         for seed, arm, hop_tx in HOP_TX.findall(text):
-            sent[arm, int(seed)] = int(hop_tx)
+            if sent.setdefault((arm, int(seed)), int(hop_tx)) != int(hop_tx):
+                errs.append(f"{scen['name']} {arm} seed {seed}: two hopTx counts that differ")
     for arm in scen["arms"]:
         got = books.get(arm, {})
         where = f"{scen['name']} {arm}: not measurable"
@@ -3016,6 +3017,16 @@ def self_test():
             attack_lines(drop=lambda a, s: "\u00b2"),
         ),
         ("a second attack line", "a second attack line", attack_lines() * 2),
+        (
+            "two counts of the frames sent",
+            f"{first} seed {seeds[0]}: two hopTx counts that differ",
+            [*attack_lines(), f"##DROPID## {seeds[0]} {first} hopTx=901 hopRx=800"],
+        ),
+        (
+            "the same count of the frames sent twice",
+            None,
+            [*attack_lines(), f"##DROPID## {seeds[0]} {first} hopTx=900 hopRx=800"],
+        ),
         (
             "a drop only in a seed the run does not have",
             f"{last}: not measurable: the attackers dropped nothing over all seeds",
