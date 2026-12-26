@@ -5,6 +5,7 @@
 
   verdicts.py write --readers DIR [--runs DIR] [--out DIR]
                         write verdicts/<run>.json for every run under runs/,
+                        verdicts/losses/<run>.json for one with attackers,
                         and verdicts/index.json (schemas/runs-index.schema.json)
   verdicts.py check --readers DIR [--runs DIR] [--out DIR]
                         regenerate in a temporary directory and fail unless
@@ -34,6 +35,11 @@ serialises the reader's result, each number rounded once to DIGITS (12)
 significant digits so it regenerates byte for byte on any platform; nothing
 is typed. Only runs/ is
 read, never legacy/ (ADR-0003). Stdlib only, besides the reader.
+
+A run with attacked scenarios also gets verdicts/losses/<run>.json
+(schemas/losses.schema.json, #117), by the same reader: for each of them, every
+arm, the reference included, minus the same arm in the run's control scenario
+(the same parameters, no attacker), paired seed by seed.
 
 The index lists every run (by directory name) with its manifest's pins, each
 scenario's family (its name), the suite it pins, the run it supersedes and the
@@ -173,6 +179,60 @@ def reference_of(run_dir, m, repo=REPO):
     return suite["reference"], labels
 
 
+def scenario_runs(run_dir, m, name, reader):
+    """The ##RUN## rows of one scenario's cells, as the reader parses them."""
+    texts = []
+    for f in m["files"]:
+        if f["kind"] == "cell" and f.get("scenario") == name:
+            with open(os.path.join(run_dir, f["path"]), encoding="utf-8") as fh:
+                texts.append(fh.read())
+    return reader.parse_runs("\n".join(texts))
+
+
+def paired(row, got, label):
+    """`row` with the reader's paired_stats result `got`, and the arm's label if any."""
+    n, stats, word = got
+    if label is not None:
+        row["label"] = label
+    row["n"] = n
+    row["metrics"] = {
+        k: {"delta": _fixed(d), "ci95_lo": _fixed(lo), "ci95_hi": _fixed(hi), "p": _fixed(p)}
+        for k, (d, lo, hi, p) in stats.items()
+    }
+    row["verdict"] = word
+    return row
+
+
+def run_losses(run_dir, reader, pin, repo=REPO):
+    """The losses document of one run directory, or None without an attacked scenario."""
+    m = validate_run.load_json(os.path.join(run_dir, validate_run.MANIFEST))
+    pairs, errs = validate_run.controls(m)
+    if errs:
+        raise Refused("; ".join(errs))
+    if not pairs:
+        return None
+    labels = reference_of(run_dir, m, repo)[1]
+    rows = []
+    for scen in m["scenarios"]:
+        control = pairs.get(scen["name"])
+        if control is None:
+            continue
+        attacked = scenario_runs(run_dir, m, scen["name"], reader)
+        base = scenario_runs(run_dir, m, control, reader)
+        for arm in scen["arms"]:
+            got = reader.paired_stats(base.get(arm, {}), attacked.get(arm, {}))
+            if got is None:
+                raise Refused(f"{scen['name']}: fewer than 2 seeds of {arm} also in {control}")
+            row = {"scenario": scen["name"], "control": control, "arm": arm}
+            rows.append(paired(row, got, labels.get(arm)))
+    return {
+        "schema_version": 1,
+        "run": os.path.basename(os.path.normpath(run_dir)),
+        "reader": pin,
+        "losses": rows,
+    }
+
+
 def run_verdict(run_dir, reader, pin, repo=REPO):
     """The verdict document of one run directory, by `reader`, the module of `pin`."""
     m = validate_run.load_json(os.path.join(run_dir, validate_run.MANIFEST))
@@ -181,34 +241,15 @@ def run_verdict(run_dir, reader, pin, repo=REPO):
     for scen in m["scenarios"]:
         if reference not in scen["arms"]:
             raise Refused(f"{scen['name']}: no reference arm {reference}")
-        texts = []
-        for f in m["files"]:
-            if f["kind"] == "cell" and f.get("scenario") == scen["name"]:
-                with open(os.path.join(run_dir, f["path"]), encoding="utf-8") as fh:
-                    texts.append(fh.read())
-        runs = reader.parse_runs("\n".join(texts))
+        runs = scenario_runs(run_dir, m, scen["name"], reader)
         for arm in scen["arms"]:
             if arm == reference:
                 continue
             got = reader.paired_stats(runs.get(reference, {}), runs.get(arm, {}))
             if got is None:
                 raise Refused(f"{scen['name']}: fewer than 2 seeds where {arm} and {reference} ran")
-            n, stats, word = got
             row = {"scenario": scen["name"], "arm": arm}
-            if arm in labels:
-                row["label"] = labels[arm]
-            row["n"] = n
-            row["metrics"] = {
-                k: {
-                    "delta": _fixed(d),
-                    "ci95_lo": _fixed(lo),
-                    "ci95_hi": _fixed(hi),
-                    "p": _fixed(p),
-                }
-                for k, (d, lo, hi, p) in stats.items()
-            }
-            row["verdict"] = word
-            comparisons.append(row)
+            comparisons.append(paired(row, got, labels.get(arm)))
     return {
         "schema_version": 1,
         "run": os.path.basename(os.path.normpath(run_dir)),
@@ -228,11 +269,17 @@ def write_all(runs_root, out, load, committed, pins=READERS, repo=REPO):
         if not os.path.isdir(run_dir):
             continue
         pin = pin_of(os.path.join(committed, f"{entry}.json"), pins)
-        doc = run_verdict(run_dir, load(pin), pin, repo)
-        path = os.path.join(out, f"{entry}.json")
-        with open(path, "w", encoding="utf-8") as f:
-            f.write(json.dumps(doc, indent=2) + "\n")
-        written.append(path)
+        for sub, make in (("", run_verdict), (validate_run.LOSSES, run_losses)):
+            doc = make(run_dir, load(pin), pin, repo)
+            path = os.path.join(out, sub, f"{entry}.json")
+            if doc is None:
+                if os.path.exists(path):  # the run had attackers when it was written
+                    os.remove(path)
+                continue
+            os.makedirs(os.path.join(out, sub), exist_ok=True)
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(json.dumps(doc, indent=2) + "\n")
+            written.append(path)
     path = os.path.join(out, INDEX)
     with open(path, "w", encoding="utf-8") as f:
         f.write(validate_run.index_text(runs_root))
@@ -240,11 +287,19 @@ def write_all(runs_root, out, load, committed, pins=READERS, repo=REPO):
     return written
 
 
+def _run_files(d):
+    """The per-run files under verdicts/: <run>.json and losses/<run>.json."""
+    mine, out = validate_run.RUN_VERDICT.match, set()
+    for sub in ("", validate_run.LOSSES):
+        path = os.path.join(d, sub)
+        if os.path.isdir(path):
+            out |= {os.path.join(sub, f) for f in os.listdir(path) if mine(f)}
+    return out
+
+
 def drift(want_dir, have_dir):
     """Every difference between the regenerated and the committed verdicts."""
-    mine = validate_run.RUN_VERDICT.match
-    want = {f for f in os.listdir(want_dir) if mine(f)}
-    have = {f for f in os.listdir(have_dir) if mine(f)} if os.path.isdir(have_dir) else set()
+    want, have = _run_files(want_dir), _run_files(have_dir)
     out = [f"verdicts/{f}: missing (a run without its verdict file)" for f in sorted(want - have)]
     out += [f"verdicts/{f}: no run of that name" for f in sorted(have - want)]
     if INDEX not in os.listdir(have_dir) if os.path.isdir(have_dir) else True:
@@ -519,6 +574,63 @@ def self_test():
             bool(validate_run.schema_errors(bad, schema, schema)),
             True,
         )
+    # attacked against control, per arm (#117): ara loses 40, aodv 20
+    lschema = validate_run.load_json(validate_run.LOSSES_SCHEMA_PATH)
+    with tempfile.TemporaryDirectory() as root:
+        run = _fixture(root, {"path": "plan.toml"})
+        expect("no attackers, no losses", run_losses(run, _Reader, READERS[-1]), None)
+        out = os.path.join(root, "verdicts")
+        runs_root = os.path.join(root, "runs")
+        write_all(runs_root, out, lambda _pin: _Reader, out)
+        expect("no losses directory", os.path.isdir(os.path.join(out, "losses")), False)
+        os.mkdir(os.path.join(out, "losses"))
+        stale = os.path.join(out, "losses", "2026-12-02-x.json")
+        with open(stale, "w", encoding="utf-8") as f:
+            f.write("{}\n")
+        write_all(runs_root, out, lambda _pin: _Reader, out)
+        expect("a losses file the run no longer has", os.path.exists(stale), False)
+        with open(os.path.join(run, "cells", "b.txt"), "w", encoding="utf-8") as f:
+            for arm, pdr in (("ara", 51), ("aodv", 70)):
+                f.write("".join(f"##RUN## {s} {arm} {pdr + s}\n" for s in (1, 2, 3)))
+        mp = os.path.join(run, "manifest.json")
+        m = validate_run.load_json(mp)
+        hole = {**m["scenarios"][0], "name": "hole", "parameters": {"blackhole": "1"}}
+        m["scenarios"].append(hole)
+        m["files"].append({**m["files"][0], "path": "cells/b.txt", "scenario": "hole"})
+        with open(mp, "w", encoding="utf-8") as f:
+            json.dump(m, f)
+        write_all(runs_root, out, lambda _pin: _Reader, out)
+        path = os.path.join(out, "losses", "2026-12-02-x.json")
+        doc = validate_run.load_json(path)
+        expect("losses validate", validate_run.schema_errors(doc, lschema, lschema), [])
+        expect(
+            "each arm against its own control, the reference included",
+            [
+                (x["scenario"], x["control"], x["arm"], x["metrics"]["pdr"]["delta"])
+                for x in doc["losses"]
+            ],
+            [("hole", "grid-rwp", "ara", -40.0), ("hole", "grid-rwp", "aodv", -20.0)],
+        )
+        with tempfile.TemporaryDirectory() as other:
+            shutil.copytree(out, other, dirs_exist_ok=True)
+            expect("losses: no drift", drift(out, other), [])
+            copy = os.path.join(other, "losses", "2026-12-02-x.json")
+            with open(copy, "a", encoding="utf-8") as f:
+                f.write("\n")
+            got = drift(out, other)
+            expect("losses edited", "losses/2026-12-02-x.json: differs" in got[0], True)
+            os.remove(copy)
+            expect(
+                "losses missing", "losses/2026-12-02-x.json: missing" in drift(out, other)[0], True
+            )
+        m["scenarios"][0]["parameters"] = {"nNodes": 50}
+        with open(mp, "w", encoding="utf-8") as f:
+            json.dump(m, f)
+        try:
+            run_losses(run, _Reader, READERS[-1])
+            failures.append("no control: not refused")
+        except Refused as e:
+            expect("no control", "0 control scenarios" in str(e), True)
     for name, kw, needle in (
         ("no reference in the plan", {"plan": "x = 1\n"}, "names no reference arm"),
         ("reference not an arm", {"plan": "reference = 'olsr'\n"}, "no reference arm olsr"),
