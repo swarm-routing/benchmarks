@@ -57,6 +57,10 @@ What a full check enforces:
     are the arms. ##ARGS## stays
     optional in marker contract v1: a slice without one has its commands and
     those parameters unchecked;
+  - per scenario with attackers, every arm has its attack line for every seed
+    (##DIAG## <seed> <arm> attack relayed= dropped=), the attackers dropped
+    something of it over the seeds, a blackhole everything it was asked to
+    forward, and no seed has them relaying more frames than were sent: otherwise the arm is not measurable (#117);
   - every ##PROV## line names the base digest, the campaign-image digest and
     every module commit, and no other digest or commit;
   - a supersedes entry names an existing run;
@@ -371,12 +375,69 @@ ATTACKER_KEYS = ("blackhole", "grayhole", "grayholeDrop")
 def attacker_params(params):
     """The ##CONFIG## attacker keys a scenario's parameters mean."""
     out = {}
-    if params.get("blackhole", "") != "":
-        out["blackhole"] = params["blackhole"]
+    one = params.get("blackhole", "")
+    if one != "":
+        # a single id may be a number: 24.0 is the harness's 24
+        out["blackhole"] = int(one) if isinstance(one, float) and one.is_integer() else one
     if params.get("grayhole", "") != "":
         ids, _, drop = str(params["grayhole"]).rpartition(",")
         out.update(grayhole=ids, grayholeDrop=drop)
     return out
+
+
+ATTACK_LINE = re.compile(r"^##DIAG## (\d+) (\S+) attack (.*)$", re.M)
+HOP_TX = re.compile(r"^##DROPID## (\d+) (\S+) hopTx=([0-9]{1,18})(?!\S)", re.M)
+COUNT = re.compile(r"[0-9]{1,18}")
+
+
+def attack_errors(scen, seeds, texts):
+    """Every arm of an attacked scenario the attack cannot be measured on (#117):
+    its loss would read as unharmed. `texts` are the scenario's cell files. The
+    harness prints one `attack` line per seed and arm when it has attackers."""
+    if not attacker_params(scen["parameters"]):
+        return []
+    errs, books, sent = [], {}, {}
+    for text in texts:
+        for seed, arm, body in ATTACK_LINE.findall(text):
+            kv = _kv(body)
+            relayed, dropped = kv.get("relayed", ""), kv.get("dropped", "")
+            if not (COUNT.fullmatch(relayed) and COUNT.fullmatch(dropped)):
+                errs.append(f"{scen['name']} {arm} seed {seed}: malformed attack line: {body}")
+                continue
+            if int(seed) in books.setdefault(arm, {}):
+                errs.append(f"{scen['name']} {arm} seed {seed}: a second attack line")
+            books[arm][int(seed)] = int(relayed), int(dropped)
+        for seed, arm, hop_tx in HOP_TX.findall(text):
+            sent[arm, int(seed)] = int(hop_tx)
+    for arm in scen["arms"]:
+        got = books.get(arm, {})
+        where = f"{scen['name']} {arm}: not measurable"
+        if set(seeds) - set(got):
+            errs.append(f"{where}: no attack line for seeds {_ranges(set(seeds) - set(got))}")
+        elif not any(got[s][1] for s in seeds):
+            errs.append(f"{where}: the attackers dropped nothing over all seeds")
+        if set(got) - set(seeds):
+            errs.append(
+                f"{where}: attack lines for seeds {_ranges(set(got) - set(seeds))}, "
+                "not the manifest's"
+            )
+        kept = {s for s, (relayed, dropped) in got.items() if dropped != relayed}
+        if kept and "grayhole" not in attacker_params(scen["parameters"]):
+            errs.append(f"{where}: a blackhole forwarded data (seeds {_ranges(kept)})")
+        # An attacker is asked to forward at most every data frame sent.
+        unsent = {s for s in got if (arm, s) not in sent}
+        if unsent:
+            errs.append(
+                f"{where}: no ##DROPID## hopTx count for seeds {_ranges(unsent)}, so the frames "
+                "the attackers relayed cannot be checked against the frames sent"
+            )
+        over = {s for s, (relayed, _) in got.items() if relayed > sent.get((arm, s), relayed)}
+        if over:
+            errs.append(
+                f"{where}: the attackers relayed more frames than were sent, so they count "
+                f"overheard ones (seeds {_ranges(over)})"
+            )
+    return errs
 
 
 def config_errors(where, config, scen):
@@ -553,11 +614,14 @@ def run_errors(run_dir, repo=REPO, lock=None):
         return errs
     seeds = set(m["seeds"])
     for scen in m["scenarios"]:
-        rows = []
+        rows, texts = [], []
         for f in m["files"]:
             if f["kind"] == "cell" and f.get("scenario") == scen["name"] and f["path"] in on_disk:
                 path = os.path.join(run_dir, f["path"])
                 errs += cell_errors(path, f["path"], contract, m, rows, scen)
+                with open(path, encoding="utf-8", errors="replace") as fh:
+                    texts.append(fh.read())
+        errs += attack_errors(scen, seeds, texts)
         per_arm = {}
         for seed, arm, where in rows:
             got = per_arm.setdefault(arm, {})
@@ -2736,13 +2800,32 @@ def self_test():
         """The manifest names attackers; the cell's scenario line carries `keys`."""
         return (
             setp(["scenarios", 0, "parameters", key], value),
-            lambda m: _cell(m, arms, seeds).replace("firstRun=1\n", f"firstRun=1{keys}\n", 1),
+            lambda m: _cell(
+                m,
+                arms,
+                seeds,
+                extra=attack_lines(drop=(lambda a, s: 3) if key == "grayhole" else None),
+            ).replace("firstRun=1\n", f"firstRun=1{keys}\n", 1),
         )
+
+    def attack_lines(drop=None, relay=lambda arm, seed: 5, skip=(), sent=" hopTx=900"):
+        drop = drop or relay  # a blackhole drops all it is asked to forward
+        return [
+            line
+            for arm in arms
+            for s in seeds
+            if (arm, s) not in skip
+            for line in (
+                f"##DROPID## {s} {arm}{sent} hopRx=800",
+                f"##DIAG## {s} {arm} attack relayed={relay(arm, s)} dropped={drop(arm, s)}",
+            )
+        ]
 
     for name, needle, key, value, keys in (
         ("blackholes", None, "blackhole", "24,25", " blackhole=24,25"),
         ("grayholes", None, "grayhole", "24,25,0.5", " grayhole=24,25 grayholeDrop=0.5"),
         ("one blackhole", None, "blackhole", 24, " blackhole=24"),
+        ("one blackhole as a float", None, "blackhole", 24.0, " blackhole=24"),
         ("other ids", "means blackhole=24,25", "blackhole", "24,25", " blackhole=24"),
         ("no attackers", "blackhole=(none), the manifest", "blackhole", "24,25", ""),
         (
@@ -2762,6 +2845,78 @@ def self_test():
     ):
         edit, cell = attacked(key, value, keys)
         case(f"attacked cell: {name}", needle, edit, cell=cell)
+    first, last = arms[0], arms[-1]
+    stray_seed = [
+        line
+        for a in arms
+        for line in (
+            f"##DROPID## 99 {a} hopTx=900 hopRx=800",
+            f"##DIAG## 99 {a} attack relayed=5 dropped=5",
+        )
+    ]
+    for name, needle, lines in (
+        (
+            "one seed without a drop",
+            None,
+            attack_lines(relay=lambda a, s: 0 if s == seeds[0] else 5),
+        ),
+        (
+            "nothing dropped on one arm",
+            f"{last}: not measurable: the attackers dropped nothing over all seeds",
+            attack_lines(relay=lambda a, s: 0 if a == last else 5),
+        ),
+        (
+            "a blackhole that forwards",
+            f"{last}: not measurable: a blackhole forwarded data (seeds {seeds[0]})",
+            attack_lines(drop=lambda a, s: 4 if (a, s) == (last, seeds[0]) else 5),
+        ),
+        ("no attack lines", f"{first}: not measurable: no attack line for seeds", []),
+        (
+            "an attack line missing for one seed",
+            f"{first}: not measurable: no attack line for seeds {seeds[2]}",
+            attack_lines(skip={(first, seeds[2])}),
+        ),
+        (
+            "overheard frames",
+            f"so they count overheard ones (seeds {seeds[1]})",
+            attack_lines(relay=lambda a, s: 901 if (a, s) == (first, seeds[1]) else 5),
+        ),
+        ("a malformed attack line", "malformed attack line", attack_lines(drop=lambda a, s: "x")),
+        (
+            "a digit int() refuses",
+            "malformed attack line",
+            attack_lines(drop=lambda a, s: "\u00b2"),
+        ),
+        ("a second attack line", "a second attack line", attack_lines() * 2),
+        (
+            "a drop only in a seed the run does not have",
+            f"{last}: not measurable: the attackers dropped nothing over all seeds",
+            attack_lines(relay=lambda a, s: 0) + stray_seed,
+        ),
+        (
+            "attack lines for a seed the run does not have",
+            f"{first}: not measurable: attack lines for seeds 99, not the manifest's",
+            attack_lines() + stray_seed,
+        ),
+        (
+            "no count of the frames sent",
+            f"{first}: not measurable: no ##DROPID## hopTx count for seeds",
+            attack_lines(sent=""),
+        ),
+        (
+            "a malformed count of the frames sent",
+            f"{first}: not measurable: no ##DROPID## hopTx count for seeds",
+            attack_lines(sent=" hopTx=9x"),
+        ),
+    ):
+        case(
+            f"attacked cell: {name}",
+            needle,
+            setp(["scenarios", 0, "parameters", "blackhole"], "24,25"),
+            cell=lambda m, lines=lines: _cell(m, arms, seeds, extra=lines).replace(
+                "firstRun=1\n", "firstRun=1 blackhole=24,25\n", 1
+            ),
+        )
     case(
         "##CONFIG## protocols in another order",
         None,

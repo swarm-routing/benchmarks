@@ -179,10 +179,11 @@ to blackhole and grayhole nodes:
   result;
 - DSDV joins OLSR as a stock arm;
 - no release runs it yet (`triggers = []`). Its definition has a protocol
-  release and a tool release run it, which waits until the release-run workflow
-  makes the check below;
-- before an arm's 20 seeds, one seed must show the attack firing on it. Run
-  this on the campaign image, between `ns3-campaign build` and `dispatch`:
+  release and a tool release run it, which waits until the verdicts pair each
+  attacked cell with its control;
+- before an arm's 20 seeds, one seed must show the attack firing on it. The
+  release-run workflow checks this between `build` and `dispatch`, and by hand
+  it is:
 
   ```bash
   python3 -I tools/attack_fires.py plan.toml \
@@ -190,8 +191,12 @@ to blackhole and grayhole nodes:
   ```
 
   It runs every arm of the plan alone on the cell with the most attackers and
-  exits 1 when one is `NOT MEASURABLE`. That arm is reported so, never as
-  unharmed.
+  exits 1 when one is `NOT MEASURABLE`, which stops the release run. That arm is
+  reported so, never as unharmed;
+- after the run, `validate_run.py` refuses it when an arm of an attacked cell is
+  not measurable: an attack line is missing for a seed, the attackers dropped
+  nothing of the arm over all seeds, a blackhole forwarded data, or the
+  attackers relayed more frames than were sent.
 
 A family may set `blocks`, the number of jobs a plan splits its seeds over, for
 a cell whose seeds do not fit one job.
@@ -414,8 +419,10 @@ off, then records each plan, one plan after another. The job `run` uses
 swarm-routing/sim-tools' `ns3-campaign`, pinned by commit in the workflow, to:
 
 1. build the campaign image from the plan's text (`build --inline`);
-2. dispatch every cell on it by digest, at the plan's cap, and wait for them;
-3. collect `runs/<date>-<trigger>-<arm>-<subject>/`.
+2. for a plan with attackers, check with one seed per arm that the attack
+   fires (`tools/attack_fires.py`, "Suites" above);
+3. dispatch every cell on it by digest, at the plan's cap, and wait for them;
+4. collect `runs/<date>-<trigger>-<arm>-<subject>/`.
 
 Then:
 
