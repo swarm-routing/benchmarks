@@ -194,7 +194,8 @@ to blackhole and grayhole nodes:
   reported so, never as unharmed;
 - after the run, `validate_run.py` refuses it when an arm of an attacked cell is
   not measurable: an attack line is missing for a seed, the attackers dropped
-  nothing of the arm over all seeds, or they relayed more frames than were sent.
+  nothing of the arm over all seeds, a blackhole forwarded data, or the
+  attackers relayed more frames than were sent.
 
 A family may set `blocks`, the number of jobs a plan splits its seeds over, for
 a cell whose seeds do not fit one job.

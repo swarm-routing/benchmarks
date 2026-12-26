@@ -59,8 +59,8 @@ What a full check enforces:
     those parameters unchecked;
   - per scenario with attackers, every arm has its attack line for every seed
     (##DIAG## <seed> <arm> attack relayed= dropped=), the attackers dropped
-    something of it over the seeds, and no seed has them relaying more frames
-    than were sent: otherwise the arm is not measurable (#117);
+    something of it over the seeds, a blackhole everything it was asked to
+    forward, and no seed has them relaying more frames than were sent: otherwise the arm is not measurable (#117);
   - every ##PROV## line names the base digest, the campaign-image digest and
     every module commit, and no other digest or commit;
   - a supersedes entry names an existing run;
@@ -415,6 +415,9 @@ def attack_errors(scen, seeds, texts):
             errs.append(f"{where}: no attack line for seeds {_ranges(set(seeds) - set(got))}")
         elif not any(dropped for _, dropped in got.values()):
             errs.append(f"{where}: the attackers dropped nothing over all seeds")
+        kept = {s for s, (relayed, dropped) in got.items() if dropped != relayed}
+        if kept and "grayhole" not in attacker_params(scen["parameters"]):
+            errs.append(f"{where}: a blackhole forwarded data (seeds {_ranges(kept)})")
         # An attacker is asked to forward at most every data frame sent.
         over = {s for s, (relayed, _) in got.items() if relayed > sent.get((arm, s), relayed)}
         if over:
@@ -2785,12 +2788,16 @@ def self_test():
         """The manifest names attackers; the cell's scenario line carries `keys`."""
         return (
             setp(["scenarios", 0, "parameters", key], value),
-            lambda m: _cell(m, arms, seeds, extra=attack_lines()).replace(
-                "firstRun=1\n", f"firstRun=1{keys}\n", 1
-            ),
+            lambda m: _cell(
+                m,
+                arms,
+                seeds,
+                extra=attack_lines(drop=(lambda a, s: 3) if key == "grayhole" else None),
+            ).replace("firstRun=1\n", f"firstRun=1{keys}\n", 1),
         )
 
-    def attack_lines(drop=lambda arm, seed: 5, relay=lambda arm, seed: 5, skip=()):
+    def attack_lines(drop=None, relay=lambda arm, seed: 5, skip=()):
+        drop = drop or relay  # a blackhole drops all it is asked to forward
         return [
             line
             for arm in arms
@@ -2831,12 +2838,17 @@ def self_test():
         (
             "one seed without a drop",
             None,
-            attack_lines(drop=lambda a, s: 0 if s == seeds[0] else 5),
+            attack_lines(relay=lambda a, s: 0 if s == seeds[0] else 5),
         ),
         (
             "nothing dropped on one arm",
             f"{last}: not measurable: the attackers dropped nothing over all seeds",
-            attack_lines(drop=lambda a, s: 0 if a == last else 5),
+            attack_lines(relay=lambda a, s: 0 if a == last else 5),
+        ),
+        (
+            "a blackhole that forwards",
+            f"{last}: not measurable: a blackhole forwarded data (seeds {seeds[0]})",
+            attack_lines(drop=lambda a, s: 4 if (a, s) == (last, seeds[0]) else 5),
         ),
         ("no attack lines", f"{first}: not measurable: no attack line for seeds", []),
         (
