@@ -180,7 +180,16 @@ def lock_pins(text):
         return got
 
     revision = get("IMAGE_OPTIMIZED_REVISION", COMMIT)
-    ref = f"{v.get('NS3_IMAGE_REPO')}:{v.get('NS3_VERSION')}-optimized-{revision[:7]}"
+    # The tag that names the digest (swarm-routing/.github#1355). A refreshed
+    # image's ends in -r<run id>-<attempt>, which the revision does not tell; a
+    # lock from before the key gets the tag its version and revision make.
+    made = f"{v.get('NS3_VERSION')}-optimized-{revision[:7]}"
+    tag = v.get("IMAGE_OPTIMIZED_TAG", made)
+    if not re.fullmatch(re.escape(made) + r"(?:-r[0-9]+-[0-9]+)?", tag):
+        raise Refused(
+            f"ns3-image.lock: IMAGE_OPTIMIZED_TAG {tag!r} is not {made}[-r<run id>-<attempt>]"
+        )
+    ref = f"{v.get('NS3_IMAGE_REPO')}:{tag}"
     if not BASE_REF.fullmatch(ref):
         raise Refused(f"ns3-image.lock: {ref} is not an ns3-dev optimized tag")
     return {
@@ -557,6 +566,22 @@ def self_test():
             f"a lock without {key}",
             lambda key=key: lock_pins(_LOCK.replace(key, "X")),
             "ns3-image.lock: ",
+        )
+    made = "3.49-optimized-81374d9"
+    for tag in (made, f"{made}-r51462901780-1"):
+        expect(
+            f"the lock's tag {tag}",
+            lock_pins(f"{_LOCK}IMAGE_OPTIMIZED_TAG={tag}\n")["base_image"],
+            {
+                "ref": f"ghcr.io/swarm-routing/ns3-dev:{tag}",
+                "digest": "sha256:" + "1" * 64,
+            },
+        )
+    for tag in ("", "3.49-optimized", "3.49-optimized-706bf93", "3.49-debug-81374d9", f"{made}-r5"):
+        refused(
+            f"the lock's tag {tag!r}",
+            lambda tag=tag: lock_pins(f"{_LOCK}IMAGE_OPTIMIZED_TAG={tag}\n"),
+            f"IMAGE_OPTIMIZED_TAG {tag!r} is not {made}",
         )
     suite = pinned(unpinned, pins)
     refused("a suite with its own image", lambda: pinned(suite, pins), "comes from ns3-image.lock")
