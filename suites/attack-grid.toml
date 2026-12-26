@@ -78,6 +78,10 @@ subdir = "ns3"
 label = "anchor: written infeasibility verdict"
 evidence = "https://github.com/swarm-routing/ARA/blob/36c820a1b6f2570f2a40991259402e3bc4da5b2f/docs/benchmarks/v0.3.0-anchor.md"
 
+# Not measurable up to v0.2.0. Its first run needs a sim-tools release with the
+# NST-004 fix (swarm-routing/sim-tools#539: attackers dropped frames they only
+# overheard) and a Termite release whose bench arm calls TrackPacketFate(), or
+# its drop causes do not add up to 100 % (#117).
 [admitted.termite]
 repo = "swarm-routing/Termite"
 subdir = "ns3"
