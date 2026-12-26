@@ -271,10 +271,12 @@ def write_all(runs_root, out, load, committed, pins=READERS, repo=REPO):
         pin = pin_of(os.path.join(committed, f"{entry}.json"), pins)
         for sub, make in (("", run_verdict), (validate_run.LOSSES, run_losses)):
             doc = make(run_dir, load(pin), pin, repo)
+            path = os.path.join(out, sub, f"{entry}.json")
             if doc is None:
+                if os.path.exists(path):  # the run had attackers when it was written
+                    os.remove(path)
                 continue
             os.makedirs(os.path.join(out, sub), exist_ok=True)
-            path = os.path.join(out, sub, f"{entry}.json")
             with open(path, "w", encoding="utf-8") as f:
                 f.write(json.dumps(doc, indent=2) + "\n")
             written.append(path)
@@ -581,6 +583,12 @@ def self_test():
         runs_root = os.path.join(root, "runs")
         write_all(runs_root, out, lambda _pin: _Reader, out)
         expect("no losses directory", os.path.isdir(os.path.join(out, "losses")), False)
+        os.mkdir(os.path.join(out, "losses"))
+        stale = os.path.join(out, "losses", "2026-12-02-x.json")
+        with open(stale, "w", encoding="utf-8") as f:
+            f.write("{}\n")
+        write_all(runs_root, out, lambda _pin: _Reader, out)
+        expect("a losses file the run no longer has", os.path.exists(stale), False)
         with open(os.path.join(run, "cells", "b.txt"), "w", encoding="utf-8") as f:
             for arm, pdr in (("ara", 51), ("aodv", 70)):
                 f.write("".join(f"##RUN## {s} {arm} {pdr + s}\n" for s in (1, 2, 3)))

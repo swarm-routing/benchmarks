@@ -224,7 +224,7 @@ def markdown(late, suite_list=(), loss_rows=()):
     ]
     if suite_list:
         out += gated(suite_list)
-    if not late:
+    if not late and not loss_rows:
         return "\n".join([*out, "No run is recorded yet.", ""])
     by = {}
     for r in late:
@@ -408,6 +408,9 @@ def self_test():
                 "| `2026-02-01-b` |"
             ],
         )
+        only = markdown([], (), losses(root))
+        expect("losses without a comparison", "| hole | grid-rwp | aodv |" in only, True)
+        expect("losses are a run", "No run is recorded yet." in only, False)
         shutil.rmtree(os.path.join(root, "verdicts", "losses"))
         expect(
             "no suites, no admitted section", "## Admitted protocols" in docs["OVERVIEW.md"], False

@@ -402,7 +402,7 @@ def controls(m):
             s["name"]
             for s in m["scenarios"]
             if not attacker_params(s["parameters"])
-            and _same(rest(s), rest(scen))
+            and _same_params(rest(s), rest(scen))
             and sorted(s["arms"]) == sorted(scen["arms"])
         ]
         if len(same) == 1:
@@ -413,6 +413,62 @@ def controls(m):
                 "no attacker), not 1"
             )
     return out, errs
+
+
+# What an attacked cell and its control may differ in: the attackers, and the
+# slice of the seeds a block ran.
+PAIR_FREE = {*ATTACKER_KEYS, "runs", "firstRun"}
+
+
+def cell_settings(texts):
+    """{(arm, seed): its settings} of a scenario's cell files: the ##CONFIG## and
+    ##ARGS## lines of the block that holds its ##RUN## row, without PAIR_FREE."""
+    out = {}
+
+    def fields(prefix, pairs):
+        got = {k: v for k, v in pairs if k not in PAIR_FREE}  # the last one wins, as in the harness
+        if "protocols" in got:
+            got["protocols"] = ",".join(sorted(got["protocols"].split(",")))
+        return {f"{prefix}{k}={v}" for k, v in got.items()}
+
+    for text in texts:
+        block, rows = set(), []
+        for line in [*text.splitlines(), "##CONFIG## scenario=end"]:
+            mk = MARKER.match(line)
+            name, body = (mk[1], (mk[2] or "").strip()) if mk else ("", "")
+            toks = body.split()
+            if name == "CONFIG" and toks[:1] == ["attr"]:
+                block.add(body)
+            elif name == "CONFIG":
+                out.update(dict.fromkeys(rows, frozenset(block)))
+                block, rows = fields("", _kv(body).items()), []
+            elif name == "ARGS":
+                opts = [t[2:].partition("=") for t in toks if t.startswith("--")]
+                block |= fields("--", [(k, v if eq else "true") for k, eq, v in opts])
+            elif name == "RUN" and len(toks) > 1:
+                rows.append((toks[1], toks[0]))
+    return out
+
+
+def pair_errors(m, texts):
+    """Each attacked cell against its control, as the cells recorded what they ran:
+    only the attackers may differ, else their difference is not the attack's (#265).
+    `texts` maps a scenario to its cell files."""
+    errs = []
+    for name, control in controls(m)[0].items():
+        attacked, base = cell_settings(texts[name]), cell_settings(texts[control])
+        found = {}  # what differs -> the seeds; a missing seed is reported elsewhere
+        for arm, seed in sorted(set(attacked) & set(base)):
+            a, b = attacked[arm, seed], base[arm, seed]
+            if a != b:
+                what = f"{' '.join(sorted(a - b)) or '-'} against {' '.join(sorted(b - a)) or '-'}"
+                found.setdefault((arm, what), set()).add(seed)
+        for (arm, what), seeds in found.items():
+            errs.append(
+                f"{name} {arm}: its cell and the control {control} differ in more than the "
+                f"attackers: {what} (seeds {_ranges({int(s) for s in seeds if s.isdigit()})})"
+            )
+    return errs
 
 
 ATTACK_LINE = re.compile(r"^##DIAG## (\d+) (\S+) attack (.*)$", re.M)
@@ -644,9 +700,9 @@ def run_errors(run_dir, repo=REPO, lock=None):
     contract = known_marker_versions().get(m["markers"]["schema_version"])
     if contract is None:
         return errs
-    seeds = set(m["seeds"])
+    seeds, all_texts = set(m["seeds"]), {}
     for scen in m["scenarios"]:
-        rows, texts = [], []
+        rows, texts = [], all_texts.setdefault(scen["name"], [])
         for f in m["files"]:
             if f["kind"] == "cell" and f.get("scenario") == scen["name"] and f["path"] in on_disk:
                 path = os.path.join(run_dir, f["path"])
@@ -675,6 +731,7 @@ def run_errors(run_dir, repo=REPO, lock=None):
                 errs.append(
                     f"{scen['name']} {arm}: seeds not in the manifest {_ranges(got - seeds)}"
                 )
+    errs += pair_errors(m, all_texts)
     return errs
 
 
@@ -782,6 +839,29 @@ def verdict_errors(doc, m, run_name, reference=None):
     return errs
 
 
+# A run of the attack grid is invalid unless the attack bites: AODV's delivery
+# loss in the primary family has its whole 95% interval below 0 (#117, #265).
+ATTACK_GRID = "attack-grid"
+ATTACK_GRID_PRIMARY = ("paper-base-blackhole-5", "aodv")
+
+
+def attack_bites_errors(doc, m):
+    hit = SUITE_URL.match(m["preregistration"].get("url", ""))
+    if not hit or hit[2] != ATTACK_GRID:
+        return []
+    family, arm = ATTACK_GRID_PRIMARY
+    for x in doc["losses"]:
+        if (x["scenario"], x["arm"]) == (family, arm) and "pdr" in x["metrics"]:
+            hi = x["metrics"]["pdr"]["ci95_hi"]
+            if hi < 0:
+                return []
+            return [
+                f"losses: invalid run: {arm}'s pdr interval in {family} reaches {hi}, not below 0 "
+                "(the attack does not bite)"
+            ]
+    return [f"losses: invalid run: no pdr loss of {arm} in {family}"]
+
+
 def losses_errors(doc, m, run_name, reader):
     """verdicts/losses/<run>.json against the run; `reader`: its verdict file's."""
     schema = load_json(LOSSES_SCHEMA_PATH)
@@ -802,7 +882,7 @@ def losses_errors(doc, m, run_name, reader):
     got = [(x["scenario"], x["control"], x["arm"]) for x in doc["losses"]]
     if got != want:
         errs.append(f"losses: rows {got} are not the run's {want}")
-    return errs
+    return errs + attack_bites_errors(doc, m)
 
 
 def losses_check(path, m, run_name, reader):
@@ -2137,6 +2217,29 @@ def _losses_self_test(expect, example, reader, metric):
         ("no losses", {"losses": []}, "at least 1 required"),
     ):
         expect(what, losses_errors({**doc, **changed}, m, name, reader), needle)
+    # the attack grid's own rule: AODV's whole pdr interval below 0
+    family, arm = ATTACK_GRID_PRIMARY
+    url = "https://github.com/swarm-routing/benchmarks/blob/{}/suites/{}.toml"
+    grid = {
+        **m,
+        "preregistration": {"url": url.format("a" * 40, ATTACK_GRID)},
+        "scenarios": [plain, {**hole, "name": family}],
+    }
+
+    def lost(hi, metric_name="pdr", **changed):
+        stat = {"delta": -5.0, "ci95_lo": -9.0, "ci95_hi": hi, "p": None}
+        rows_ = [
+            {**x, "scenario": family, "metrics": {metric_name if x["arm"] == arm else "pdr": stat}}
+            for x in rows
+        ]
+        return losses_errors({**doc, "losses": rows_}, {**grid, **changed}, name, reader)
+
+    expect("the attack bites", lost(-0.1), None)
+    expect("the attack does not bite", lost(0.0), "reaches 0.0, not below 0")
+    expect("the interval crosses 0", lost(1.5), "the attack does not bite")
+    expect("no pdr of the primary arm", lost(-0.1, "nrl"), "no pdr loss of aodv")
+    other = {"url": url.format("a" * 40, "other")}
+    expect("another suite has no such rule", lost(1.5, preregistration=other), None)
     with tempfile.TemporaryDirectory() as d:
         path = os.path.join(d, "x.json")
         for what, run, text, needle in (
@@ -3058,6 +3161,63 @@ def self_test():
             ),
         )
     hole = setp(["scenarios", 0, "parameters", "blackhole"], "24,25")
+
+    def ran(old, new, text=control["cells/control.txt"]):
+        assert old in text, old
+        return {"cells/control.txt": text.replace(old, new, 1)}
+
+    def attacked_cell(m, old="firstRun=1\n", new="firstRun=1 blackhole=24,25\n"):
+        text = _cell(m, arms, seeds, extra=attack_lines())
+        return text.replace("firstRun=1\n", "firstRun=1 blackhole=24,25\n", 1).replace(old, new, 1)
+
+    half = f"##RUN## {seeds[10]} {first} "
+    slice2 = "##CONFIG## scenario=paper nNodes=50 time=900 runs=10 firstRun=11"
+    for name, needle, files in (
+        ("another speed", "- against speed=1 (seeds", ran("firstRun=1\n", "firstRun=1 speed=1\n")),
+        (
+            "an attribute",
+            "- against attr X=1 (seeds",
+            ran("firstRun=1\n", "firstRun=1\n##CONFIG## attr X=1\n"),
+        ),
+        ("other seed slices", None, ran(half, f"{slice2}\n{half}")),
+        (
+            "another speed in one seed slice",
+            f"- against speed=1 (seeds {_ranges(set(seeds[10:]))})",
+            ran(half, f"{slice2} speed=1\n{half}"),
+        ),
+        ("the attackers only", None, control),
+    ):
+        case(
+            f"attacked cell against its control: {name}",
+            needle,
+            with_control(hole),
+            extra_files=files,
+            cell=attacked_cell,
+        )
+    args_a = "##ARGS## routing-compare --protocols=ara,aodv --runs=20 --firstRun=1 --speed=10"
+    args_b = "##ARGS## routing-compare --speed=10 --protocols=aodv,ara --runs=5 --blackhole=1"
+    one_row = f"##CONFIG## scenario=paper\n##RUN## 1 {first} 9\n"
+    expect(
+        "settings: order, slice and attackers do not count",
+        []
+        if cell_settings([one_row + args_a]) == cell_settings([one_row + args_b])
+        else ["differ"],
+        None,
+    )
+    expect(
+        "settings: the command line counts",
+        []
+        if cell_settings([one_row + args_a]) != cell_settings([one_row + args_a + " --speed=1"])
+        else ["the same"],
+        None,
+    )
+    case(
+        "attacked cell: a control with 50.0 nodes for 50",
+        None,
+        with_control(hole, nNodes=50.0),
+        extra_files=control,
+        cell=attacked_cell,
+    )
     for name, edit, files in (
         ("no control", hole, None),
         ("a control with other parameters", with_control(hole, pause=30), control),

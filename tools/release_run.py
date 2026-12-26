@@ -376,8 +376,8 @@ def record(run_dir, commit, runs_root=RUNS_DIR):
     tool's plans a release run: the preregistration is the plan's suite (its
     `# suite:` line) at `commit`, the commit that planned it (validate_run.py
     then checks the run against that version), the plan stays in the run as
-    `other`, and the notes carry the plan's trigger. Running it again changes
-    nothing (golden rule 5). Only a run directory directly under `runs_root`
+    `other`, and the notes carry the plan's trigger, before any line added by
+    hand (#265). Running it again changes nothing (golden rule 5). Only a run directory directly under `runs_root`
     (runs/) is written: the path is rebuilt from its checked name, never taken
     as given."""
     if not COMMIT.match(commit):
@@ -409,11 +409,13 @@ def record(run_dir, commit, runs_root=RUNS_DIR):
         raise Refused(f"files: {PLAN_FILE} is not listed once")
     plan[0]["kind"] = "other"
     m["preregistration"] = {"url": suite_url}
-    m["notes"] = (
+    notes = (
         "A release run (swarm-routing/benchmarks#24): plan.toml is the campaign plan "
         "tools/release_run.py generated from the suite the preregistration pins.\n"
         f"trigger: {trigger}"
     )
+    own = notes.splitlines()
+    m["notes"] = "\n".join(own + [x for x in m.get("notes", "").splitlines() if x not in own])
     with open(path, "w", encoding="utf-8") as f:
         json.dump(m, f, indent=2)
         f.write("\n")
@@ -897,6 +899,11 @@ def self_test():
         record(run, _ARA, runs)
         with open(mpath, encoding="utf-8") as f:
             expect("record is idempotent", f.read(), once)
+        added = f"{m['notes']}\nDispatched by hand."
+        collect({**m, "notes": added})
+        record(run, _ARA, runs)
+        with open(mpath, encoding="utf-8") as f:
+            expect("record keeps an added note", json.load(f)["notes"], added)
         refused("record short commit", lambda: record(run, _ARA[:7], runs), "not a 40-character")
         refused("record other suite pin", lambda: record(run, "f" * 40, runs), "is neither")
         collect({**collected, "preregistration": {"url": "https://github.com/x/issues/1"}})
