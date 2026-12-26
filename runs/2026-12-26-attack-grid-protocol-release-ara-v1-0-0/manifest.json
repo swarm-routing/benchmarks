@@ -194,7 +194,7 @@
     }
   ],
   "preregistration": {
-    "path": "plan.toml"
+    "url": "https://github.com/swarm-routing/benchmarks/blob/cd165561bd02d61752c56f1e4f7f6c37f57c04ca/suites/attack-grid.toml"
   },
   "seeds": [
     1,
@@ -332,8 +332,9 @@
     },
     {
       "path": "plan.toml",
-      "kind": "preregistration",
+      "kind": "other",
       "sha256": "76accb5e88875e2429d38fdbb15b6900475b950b476cbf8af44007ee53a64d8f"
     }
-  ]
+  ],
+  "notes": "A release run (swarm-routing/benchmarks#24): plan.toml is the campaign plan tools/release_run.py generated from the suite the preregistration pins.\ntrigger: protocol-release commit=8b93c611a19d61fc3efd5c4226aa335ab06780da repository=swarm-routing/ARA tag=v1.0.0\nDispatched by hand: the plan was generated from a copy of the suite with only its triggers line changed (triggers = [] at the pinned commit)."
 }
