@@ -57,7 +57,7 @@ directory <date>-<name>), the suite's base pinned by digest
 stops the build), arms [<protocol>, <reference>, <stock arms>...], seeds, the
 suite's budget_minutes (ns3-campaign dispatch refuses a larger estimate), the
 protocol's module first (it names the campaign image), then its dependencies,
-one cell per family with the family's parameters as flags. Its header records
+one cell per family with the family's parameters as flags and its seed `blocks`. Its header records
 the suite and the trigger, which `record` copies into the run's manifest `notes` as a
 `trigger: ...` line (the overview reads it). Stdlib only; reads no network.
 """
@@ -251,6 +251,8 @@ def plan_text(suite, arm, release, deps, name, trigger):
     for fam, spec in suite["families"].items():
         args = " ".join(_flag(k, v) for k, v in spec["parameters"].items())
         lines += ["", f"[cells.{fam}]", f'args = "{args}"']
+        if "blocks" in spec:
+            lines.append(f"blocks = {spec['blocks']}")
     return "\n".join(lines) + "\n"
 
 
@@ -699,12 +701,33 @@ def self_test():
     # ns-3 release only the suites whose triggers name it.
     every_suite = [pinned(s, pins) for s in load_suites(None)]
     names = {x["name"] for x in every_suite}
-    expect("suites", {"global", "manet-mobility"} <= names, True)
+    expect("suites", {"global", "manet-mobility", "attack-grid"} <= names, True)
     got = all_plans(every_suite, "protocol-release", pr, {}, {"ara": _WORKFLOW})
     expect(
-        "protocol plans every suite",
+        "protocol plans every suite that names it",
         sorted(got),
         ["manet-mobility-protocol-release-ara-v0-5-0", "protocol-release-ara-v0-5-0"],
+    )
+    # attack-grid names no trigger yet (#117): planned here as if it did.
+    on = [
+        {**s, "triggers": ["protocol-release"]} for s in every_suite if s["name"] == "attack-grid"
+    ]
+    refused(
+        "a suite without triggers",
+        lambda: all_plans([{**on[0], "triggers": []}], "protocol-release", pr, {}, {}),
+        "no suite runs protocol-release",
+    )
+    got.update(all_plans(on, "protocol-release", pr, {}, {"ara": _WORKFLOW}))
+    grid = tomllib.loads(got["attack-grid-protocol-release-ara-v0-5-0"])["cells"]
+    expect(
+        "attack-grid blocks",
+        {f: c.get("blocks") for f, c in grid.items()},
+        {f: 2 if f.startswith("paper-base") else None for f in grid},
+    )
+    expect(
+        "attacker flags",
+        [a for a in grid["fanet-main-grayhole-3"]["args"].split() if "hole" in a],
+        ["--grayhole=14,15,16,0.5"],
     )
     expect(
         "plan names its suite",

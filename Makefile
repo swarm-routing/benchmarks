@@ -31,6 +31,7 @@ test: ns3-lock ## the fast tests CI runs on every PR
 	python3 -I tools/import_anthocnet.py --self-test
 	python3 -I tools/release/runs_notes.py --self-test
 	python3 -I tools/release_run.py --self-test
+	python3 -I tools/attack_fires.py --self-test
 	python3 -I tools/validate_run.py immutable --base $(BASE)
 	python3 -I tools/verdicts.py --self-test
 	$(MAKE) --no-print-directory reader

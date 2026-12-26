@@ -45,8 +45,11 @@ What a full check enforces:
   - per scenario, the data's arms are the manifest's, and each arm ran exactly
     the manifest's seeds (>= 20, golden rule 6), once each;
   - per cell, and per seed slice of one (a block opens at each ##CONFIG##
-    scenario line): every key of the scenario's parameters that the ##CONFIG##
-    line carries has the manifest's value there, and its protocols= are the
+    scenario line): the attackers it names are the scenario's --blackhole and
+    --grayhole=<ids>,<p>, which ##CONFIG## prints as grayhole= and
+    grayholeDrop=, and none when it has none; every key of the scenario's
+    parameters that the ##CONFIG## line carries has the manifest's value there,
+    and its protocols= are the
     scenario's arms; each ##ARGS## line starts with harness.program, is one of
     the manifest's commands, carries every parameter ##CONFIG## does not
     (--key=value, or --key for a true flag such as diag), has the manifest's
@@ -72,7 +75,8 @@ keys schema_version (1), name (the file's), reference, first_seed, seeds (>= 20)
 admitted (the
 protocols other than the reference: each its repo, and optionally subdir or
 install; a label needs its evidence URL) and
-families (each exactly its parameters); a suite under suites/ also its
+families (each its parameters, and optionally blocks, the jobs a plan splits
+its seeds over); a suite under suites/ also its
 budget_minutes (runner-minutes per plan, > 0) and triggers (the release
 triggers that run it), which a version a run pinned may lack; optionally stock
 (arms every scenario runs besides the reference, neither it nor admitted). Only
@@ -358,10 +362,38 @@ def _shown(want):
     return json.dumps(want) if isinstance(want, bool) else str(want)
 
 
+# The harness's packet-dropping attackers (swarm-routing/sim-tools#127): it prints
+# --blackhole=<ids> as blackhole=, and --grayhole=<ids>,<p> as two keys, grayhole=
+# and grayholeDrop=, each only when set.
+ATTACKER_KEYS = ("blackhole", "grayhole", "grayholeDrop")
+
+
+def attacker_params(params):
+    """The ##CONFIG## attacker keys a scenario's parameters mean."""
+    out = {}
+    if params.get("blackhole", "") != "":
+        out["blackhole"] = params["blackhole"]
+    if params.get("grayhole", "") != "":
+        ids, _, drop = str(params["grayhole"]).rpartition(",")
+        out.update(grayhole=ids, grayholeDrop=drop)
+    return out
+
+
 def config_errors(where, config, scen):
     """One ##CONFIG## scenario line (its key=value fields) against the manifest's scenario."""
     errs = []
+    attackers = attacker_params(scen["parameters"])
+    for key in ATTACKER_KEYS:
+        # Both ways: attackers nobody named, and named ones the run did not have.
+        want, got = str(attackers.get(key, "")), config.get(key, "")
+        if got != want:
+            errs.append(
+                f"{where}: ##CONFIG## {key}={got or '(none)'}, the manifest's scenario "
+                f"{scen['name']} means {key}={want or '(none)'}"
+            )
     for key, want in scen["parameters"].items():
+        if key in ATTACKER_KEYS:
+            continue
         if key in config and not _agrees(want, config[key]):
             errs.append(
                 f"{where}: ##CONFIG## {key}={config[key]}, the manifest's scenario "
@@ -899,10 +931,17 @@ def suite_errors(s, name, planning=True):
         errs.append("families: none")
     else:
         for f, v in fam.items():
-            if not isinstance(v, dict) or set(v) != {"parameters"}:
-                errs.append(f"families.{f}: needs exactly parameters")
+            if not isinstance(v, dict) or set(v) - {"blocks"} != {"parameters"}:
+                errs.append(f"families.{f}: needs parameters, and takes only blocks besides")
             elif not isinstance(v["parameters"], dict):
                 errs.append(f"families.{f}: parameters is not a table")
+            elif "blocks" in v and not (
+                _int(v["blocks"])
+                and v["blocks"] >= 1
+                and _int(s["seeds"])
+                and s["seeds"] % v["blocks"] == 0
+            ):
+                errs.append(f"families.{f}: blocks is not an integer >= 1 that divides the seeds")
     return errs
 
 
@@ -2128,6 +2167,10 @@ def _suite_self_test(expect, failures, example, arms, seeds):
         ("reference", [], "reference: not a string"),
         ("base_image", {"ref": 42, "digest": "sha256:0"}, "are strings"),
         ("families", {"f": {"parameters": 7}}, "parameters is not a table"),
+        ("families", {"f": {"parameters": {}, "x": 1}}, "takes only blocks besides"),
+        ("families", {"f": {"parameters": {}, "blocks": 3}}, "blocks is not an integer"),
+        ("families", {"f": {"parameters": {}, "blocks": True}}, "blocks is not an integer"),
+        ("families", {"f": {"parameters": {}, "blocks": 2}}, None),
         ("extra", 1, "not a suite key"),
         ("admitted", {"aodv": {"repo": "a/b"}}, "is the reference arm"),
         ("admitted", {"ara": {"repo": "a/b", "label": "x"}}, "needs its evidence URL"),
@@ -2683,6 +2726,42 @@ def self_test():
             m, arms, seeds, extra=["##CONFIG## scenario=paper protocols=ara,olsr"]
         ),
     )
+    case(
+        "attackers the manifest does not name",
+        "##CONFIG## blackhole=24,25, the manifest's scenario paper-50n means blackhole=(none)",
+        cell=lambda m: _cell(m, arms, seeds, extra=["##CONFIG## scenario=paper blackhole=24,25"]),
+    )
+
+    def attacked(key, value, keys):
+        """The manifest names attackers; the cell's scenario line carries `keys`."""
+        return (
+            setp(["scenarios", 0, "parameters", key], value),
+            lambda m: _cell(m, arms, seeds).replace("firstRun=1\n", f"firstRun=1{keys}\n", 1),
+        )
+
+    for name, needle, key, value, keys in (
+        ("blackholes", None, "blackhole", "24,25", " blackhole=24,25"),
+        ("grayholes", None, "grayhole", "24,25,0.5", " grayhole=24,25 grayholeDrop=0.5"),
+        ("one blackhole", None, "blackhole", 24, " blackhole=24"),
+        ("other ids", "means blackhole=24,25", "blackhole", "24,25", " blackhole=24"),
+        ("no attackers", "blackhole=(none), the manifest", "blackhole", "24,25", ""),
+        (
+            "another drop probability",
+            "##CONFIG## grayholeDrop=0.2, the manifest's scenario paper-50n means grayholeDrop=0.5",
+            "grayhole",
+            "24,25,0.5",
+            " grayhole=24,25 grayholeDrop=0.2",
+        ),
+        (
+            "blackholes for grayholes",
+            "##CONFIG## blackhole=24,25, the manifest's scenario paper-50n means blackhole=(none)",
+            "grayhole",
+            "24,25,0.5",
+            " blackhole=24,25",
+        ),
+    ):
+        edit, cell = attacked(key, value, keys)
+        case(f"attacked cell: {name}", needle, edit, cell=cell)
     case(
         "##CONFIG## protocols in another order",
         None,
