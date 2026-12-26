@@ -182,12 +182,14 @@ to blackhole and grayhole nodes:
   catalogue. The suite file says who the attackers are and how to read the
   result;
 - DSDV joins OLSR as a stock arm;
-- no release runs it yet (`triggers = []`). Its definition has a protocol
-  release and a tool release run it, which waits until a first run, dispatched
-  by hand, is recorded. That run's plan comes from a copy of the suite file with
-  only the `triggers` line changed. No check compares that line, so the run's
-  manifest `notes` say it, in a line of their own (`release_run.py record`
-  keeps it);
+- a protocol release runs it. Its definition also has a sim-tools release run
+  it, when that release adds or changes an attacker. The format cannot say that
+  condition, so such a run is dispatched by hand, from a copy of the suite file
+  with only the `triggers` line changed. No check compares that line, so the
+  run's manifest `notes` say it, in a line of their own (`release_run.py
+  record` keeps it). The first run was made this way;
+- one run, one protocol with the three stock arms, took 798 runner-minutes for
+  its 15 jobs (ARA v1.0.0, 2026-12-26);
 - the number it measures, each arm's loss against its own control, is in
   `verdicts/losses/<run>.json` ("Verdicts" below). A run is invalid unless the
   whole 95% interval of AODV's `pdr` delta in `paper-base-blackhole-5` is below
