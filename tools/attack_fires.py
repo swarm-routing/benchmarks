@@ -31,10 +31,14 @@ docker only.
 
 import argparse
 import concurrent.futures
+import contextlib
+import io
+import os
 import re
 import shlex
 import subprocess
 import sys
+import tempfile
 import tomllib
 
 IMAGE = re.compile(r"^[a-z0-9.-]+/[A-Za-z0-9._/-]+(?::[A-Za-z0-9._-]+)?@sha256:[0-9a-f]{64}$")
@@ -191,13 +195,31 @@ def self_test():
             failures.append(f"{name}: not refused")
         except ValueError:
             pass
+    with tempfile.TemporaryDirectory() as tmp:
+
+        def cli(cells, *args):
+            path = os.path.join(tmp, "plan.toml")
+            with open(path, "w", encoding="utf-8") as f:
+                f.write('arms = ["good"]\nfirst_seed = 3\n' + cells)
+            with contextlib.redirect_stdout(io.StringIO()) as out:
+                with contextlib.redirect_stderr(out):
+                    return main([path, *args], run=run), out.getvalue()
+
+        control = '[cells.control]\nargs = "--diag"\n'
+        hole = control + '[cells.hole]\nargs = "--blackhole=24,25"\n'
+        text = "cell hole, seed 3\nfires           good relayed=7 dropped=7\n"
+        expect("main, the default cell", cli(hole, "--image", image), (0, text))
+        text = "no attacked cell: nothing to check\n"
+        expect("main, no attackers", cli(control, "--image", image), (0, text))
+        rc, text = cli(hole, "control", "--image", image)
+        expect("main, a cell without attackers", (rc, "has no attackers" in text), (2, True))
     for f in failures:
         print(f"FAIL {f}")
     print(f"attack_fires self-test: {'FAILED' if failures else 'ok'} ({len(failures)} failures)")
     return 1 if failures else 0
 
 
-def main(argv=None):
+def main(argv=None, run=docker):
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     p.add_argument("--self-test", action="store_true")
     p.add_argument("plan", nargs="?", help="the campaign plan (a TOML file)")
@@ -217,7 +239,7 @@ def main(argv=None):
             print("no attacked cell: nothing to check")
             return 0
         print(f"cell {cell}, seed {plan.get('first_seed', 1)}")
-        return 0 if check(plan, cell, args.image, args.jobs) else 1
+        return 0 if check(plan, cell, args.image, args.jobs, run) else 1
     except (OSError, ValueError) as e:
         print(f"attack_fires: {e}", file=sys.stderr)
         return 2

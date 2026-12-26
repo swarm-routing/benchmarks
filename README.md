@@ -49,7 +49,7 @@ A manifest records (all required unless marked):
 | Field | What |
 |-------|------|
 | `campaign`, `date` | the run directory is `<date>-<campaign>` |
-| `base_image` | the `ghcr.io/swarm-routing/ns3:<ver>-optimized-<sha7>` tag (`ns3-dev:` before swarm-routing/.github#370; `-r<run id>-<attempt>` at its end for a refreshed image of the same commit, swarm-routing/sim-containers#356; never a rolling tag), its `sha256:` digest, the ns-3 version, `profile: optimized` |
+| `base_image` | the `ghcr.io/swarm-routing/ns3:<ver>-optimized-<sha7>` tag (`ns3-dev:` before swarm-routing/.github#370; `-r<run id>-<attempt>` at its end for a refreshed image of the same commit, swarm-routing/sim-containers#356; never a rolling tag; the accepted forms only ever widen, since a recorded run is immutable), its `sha256:` digest, the ns-3 version, `profile: optimized` |
 | `campaign_image` | the image every cell pulled, by ref and digest: a campaign image `<repo>-dev:<commit7>-<basesha7>` (or with the `-optimized` suffix `reusable-ns3-image.yml` pushes), or a release image `<repo>:<version>-optimized`; before swarm-routing/.github#370 they were `<repo>-ns3-campaign` and `<repo>-ns3`, which stay valid. Never the base package, never a rolling tag (`latest…`) |
 | `modules` | every module built into that image (protocols, `swarm-core`, `routing-bench`, each arm), with its repository and 40-character commit |
 | `harness` | the program (`routing-compare`) and the module that holds it |
@@ -474,13 +474,14 @@ Each `legacy/<source>/<cell>/manifest.json` follows
 
 | Field | What |
 |-------|------|
+| `schema_version` | 2 for new imports; 1 stays valid and cannot declare `no-config` or `sd-check` |
 | `provenance` | always `pre-org` |
 | `cell`, `family` | the cell's name (the directory) and its family (the name prefix) |
 | `source` | the repository, release tag, the tag's commit, the path and the file's sha256 |
 | `measured` | each commit the cell's `##PROV##` lines name, with its ref (often a branch), run ids, and whether it contains swarm-routing/AntHocNet#459's fix (`contains_fix`: from git, GitHub's compare API, or `unresolved`) |
 | `images` | each image `##PROV##` names; a rolling tag (e.g. `ghcr.io/danieljoppi/ns3:3.42-opt`) carries its digest of record from AntHocNet `docker/README.md` "Images of record", `verified: false`, where and when that digest was read |
 | `arms` | the arms and the seeds each ran, as found |
-| `defects` | what the cell breaks, declared: `garbled-marker`, `no-prov`, `multi-commit`, `duplicate-seed`, `seeds-below-20` |
+| `defects` | what the cell breaks, declared: `garbled-marker`, `no-prov`, `multi-commit`, `duplicate-seed`, `seeds-below-20`; with `schema_version` 2 also `no-config` (no `##CONFIG##` line) and `sd-check` (a `# stddev` value the `##RUN##` rows do not reproduce within `bench_parse`'s tolerance: the check failed, the import PR says why) |
 | `invalid` | `##COMMON##`/`##MATCH##` of a cell not known to contain the #459 fix, flagged with swarm-routing/AntHocNet#460 (imported and flagged, never dropped) |
 | `supersedes` (optional) | what this newer record replaces: a legacy cell, or a page at a pinned commit (tables never committed as cells) |
 
@@ -492,7 +493,8 @@ merged manifest is ever edited.
 
 Import a family (one family per PR, from a release tag; `--ns3-tools` is the
 `python/` directory of the ns3-tools release AntHocNet's `ns3-tools.lock`
-pins, v0.1.0 today, whose `bench_parse` must accept every cell; `--src` is an
+pins, v0.1.0 today, whose `bench_parse` must accept every cell without a declared
+`garbled-marker` or `sd-check` defect; `--src` is an
 AntHocNet clone with its tags):
 
 ```bash

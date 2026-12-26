@@ -25,7 +25,7 @@ legacy/<source>/<cell>/         a pre-org cell (ADR-0003): the file a release ta
 legacy/<source>/INDEX.md        generated from the cells' manifests (import_anthocnet.py index); never edit by hand
 suites/<name>.toml              a suite (ADR-0002, #23): families, seeds, reference and stock arms, admitted protocols, budget_minutes, triggers (base image and harness come from ns3-image.lock when a plan is written, #244); a run pins one by its preregistration URL at a commit
 schemas/manifest.schema.json    the run manifest (JSON Schema; schema_version 1)
-schemas/legacy-manifest.schema.json   the legacy cell manifest (its own schema_version 1; provenance pre-org)
+schemas/legacy-manifest.schema.json   the legacy cell manifest (its own schema_version: 2 for new imports, 1 stays valid; provenance pre-org)
 schemas/markers/v<N>.json       the marker-line contract versions the data may use (v1: routing-bench today)
 schemas/examples/               an example manifest that validates (made-up digests and commits)
 tools/validate_run.py           the validator CI runs (+ test_validate_run.py): runs, legacy cells, immutability — MIT OR GPL-2.0-only
