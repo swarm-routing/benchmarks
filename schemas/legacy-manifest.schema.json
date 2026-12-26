@@ -4,6 +4,24 @@
   "title": "benchmarks legacy (pre-org) cell manifest, schema versions 1 and 2",
   "description": "legacy/<source>/<cell>/manifest.json: one cell imported byte for byte from a protocol repository's release tag, as it was published before the org's run format existed (ADR-0003). Not a run: runs/ manifests follow manifest.schema.json, and verdicts/ and the overview never read legacy/. tools/validate_run.py legacy enforces this file with the same stdlib interpreter, then checks it against the cell (sha256, ##PROV## commits and images, arms and seeds, defects, the #460 invalid entry). A field change bumps schema_version. Version 2 adds the defect kinds no-config and sd-check; a version 1 manifest stays valid and cannot declare them.",
   "type": "object",
+  "anyOf": [
+    {
+      "description": "Version 2: every defect kind.",
+      "properties": {"schema_version": {"const": 2}}
+    },
+    {
+      "description": "Version 1: the kinds it was published with, neither no-config nor sd-check.",
+      "properties": {
+        "defects": {
+          "items": {
+            "properties": {
+              "kind": {"enum": ["garbled-marker", "seeds-below-20", "duplicate-seed", "no-prov", "multi-commit"]}
+            }
+          }
+        }
+      }
+    }
+  ],
   "additionalProperties": false,
   "required": [
     "schema_version",
