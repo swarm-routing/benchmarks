@@ -67,7 +67,8 @@ What a full check enforces:
   - the base image digest is the IMAGE_OPTIMIZED_DIGEST swarm-routing/.github's
     ns3-image.lock named on the run's date (its history in a clone, --ns3-lock;
     a run before the lock's first version is not checked), unless the notes
-    name the run it confirms on the same digest, `confirms: <run>` (#211);
+    name the run it confirms, `confirms: <run>` (#211): an earlier one on the
+    same digest that passes this check without a `confirms` line (#262);
   - when the preregistration is the URL of suites/<name>.toml at a commit of
     swarm-routing/benchmarks, the run against that version of the suite (read
     with git show): the suite's base image ref and digest, its seeds, one
@@ -420,15 +421,18 @@ def controls(m):
 PAIR_FREE = {*ATTACKER_KEYS, "runs", "firstRun"}
 
 
-def cell_settings(texts):
+def cell_settings(texts, numeric=()):
     """{(arm, seed): its settings} of a scenario's cell files: the ##CONFIG## and
-    ##ARGS## lines of the block that holds its ##RUN## row, without PAIR_FREE."""
+    ##ARGS## lines of the block that holds its ##RUN## row, without PAIR_FREE.
+    The keys in `numeric` are read by value (900.0 is 900)."""
     out = {}
 
     def fields(prefix, pairs):
         got = {k: v for k, v in pairs if k not in PAIR_FREE}  # the last one wins, as in the harness
         if "protocols" in got:
             got["protocols"] = ",".join(sorted(got["protocols"].split(",")))
+        for k in got.keys() & set(numeric):
+            got[k] = f"{float(got[k]):.15g}" if _number(got[k]) else got[k]
         return {f"{prefix}{k}={v}" for k, v in got.items()}
 
     for text in texts:
@@ -445,8 +449,8 @@ def cell_settings(texts):
             elif name == "ARGS":
                 opts = [t[2:].partition("=") for t in toks if t.startswith("--")]
                 block |= fields("--", [(k, v if eq else "true") for k, eq, v in opts])
-            elif name == "RUN" and len(toks) > 1:
-                rows.append((toks[1], toks[0]))
+            elif name == "RUN" and len(toks) > 1 and COUNT.fullmatch(toks[0]):
+                rows.append((toks[1], int(toks[0])))  # another seed: reported by cell_errors
     return out
 
 
@@ -454,9 +458,10 @@ def pair_errors(m, texts):
     """Each attacked cell against its control, as the cells recorded what they ran:
     only the attackers may differ, else their difference is not the attack's (#265).
     `texts` maps a scenario to its cell files."""
-    errs = []
+    errs, scens = [], {s["name"]: s for s in m["scenarios"]}
     for name, control in controls(m)[0].items():
-        attacked, base = cell_settings(texts[name]), cell_settings(texts[control])
+        numeric = [k for k, v in scens[name]["parameters"].items() if TYPES["number"](v)]
+        attacked, base = (cell_settings(texts[s], numeric) for s in (name, control))
         found = {}  # what differs -> the seeds; a missing seed is reported elsewhere
         for arm, seed in sorted(set(attacked) & set(base)):
             a, b = attacked[arm, seed], base[arm, seed]
@@ -466,7 +471,7 @@ def pair_errors(m, texts):
         for (arm, what), seeds in found.items():
             errs.append(
                 f"{name} {arm}: its cell and the control {control} differ in more than the "
-                f"attackers: {what} (seeds {_ranges({int(s) for s in seeds if s.isdigit()})})"
+                f"attackers: {what} (seeds {_ranges(seeds)})"
             )
     return errs
 
@@ -1257,8 +1262,8 @@ def run_suite_errors(m, repo=REPO):
 # (the last version committed before it, or any committed on it). A run dated
 # before the lock's first version predates the rule. The one exception is a
 # confirmation run of an older image: a `confirms: <run>` line in its notes
-# names an existing run on the same base digest. Legacy cells are not runs and
-# are never checked.
+# names an earlier run on the same base digest that was on the lock on its own
+# date. Legacy cells are not runs and are never checked.
 NS3_LOCK = "ns3-image.lock"
 NS3_LOCK_KEY = "IMAGE_OPTIMIZED_DIGEST"
 NS3_LOCK_DIR = os.environ.get(
@@ -1336,12 +1341,20 @@ def lock_errors(run_dir, m, history):
             errs.append(f"notes: confirms {run}, which is no other run under runs/")
             continue
         try:
-            other = load_json(path)["base_image"]["digest"]
+            confirmed = load_json(path)
+            other, day = confirmed["base_image"]["digest"], confirmed["date"]
+            on_lock = lock_digests(history, day)
         except (OSError, ValueError, KeyError, TypeError) as e:
             errs.append(f"notes: confirms {run}, whose manifest is unreadable ({e})")
             continue
         if other != digest:
             errs.append(f"notes: confirms {run}, which ran on {other}, not this run's {digest}")
+        # The original, on the lock on its own date: else two runs on an image
+        # the lock never allowed could confirm each other (#262).
+        elif day >= m["date"]:
+            errs.append(f"notes: confirms {run}, which is not earlier than this run")
+        elif on_lock is not None and other not in on_lock:
+            errs.append(f"notes: confirms {run}, which is itself off the lock on {day}")
     return errs
 
 
@@ -2714,6 +2727,39 @@ def _lock_self_test(expect, failures, example, arms):
                 notes=f"confirms: {older}",
                 campaign="confirm-other",
             )
+            # two runs on a digest the lock never allowed (#262)
+            pair = ("2026-12-05-never-a", "2026-12-06-never-b")
+            for _ in range(2):  # the second time round both exist
+                for me, confirmed, needle in (
+                    (pair[0], pair[1], "which is no other run"),
+                    (pair[1], pair[0], "which is itself off the lock"),
+                ):
+                    if os.path.isdir(os.path.join(root, pair[1])) and me == pair[0]:
+                        needle = "which is not earlier"
+                    lock_only(
+                        f"{me} confirms {confirmed}",
+                        needle,
+                        me[:10],
+                        other,
+                        notes=f"confirms: {confirmed}",
+                        campaign=me[11:],
+                    )
+            lock_only(
+                "confirms a confirmation run",
+                "which is itself off the lock",
+                "2026-12-07",
+                old,
+                notes="confirms: 2026-12-02-confirm-ok",
+                campaign="confirm-chain",
+            )
+            lock_only(
+                "confirms a run of the same day",
+                "which is not earlier",
+                "2026-12-02",
+                old,
+                notes="confirms: 2026-12-02-confirm-ok",
+                campaign="confirm-same-day",
+            )
     with tempfile.TemporaryDirectory() as empty:
         try:
             load_lock(os.path.join(empty, "none"))
@@ -3179,6 +3225,7 @@ def self_test():
             "- against attr X=1 (seeds",
             ran("firstRun=1\n", "firstRun=1\n##CONFIG## attr X=1\n"),
         ),
+        ("the same time as 900.0", None, ran("firstRun=1\n", "firstRun=1 time=900.0\n")),
         ("other seed slices", None, ran(half, f"{slice2}\n{half}")),
         (
             "another speed in one seed slice",
@@ -3210,6 +3257,19 @@ def self_test():
         if cell_settings([one_row + args_a]) != cell_settings([one_row + args_a + " --speed=1"])
         else ["the same"],
         None,
+    )
+    case(
+        "attacked cell against its control: a seed spelled 01",
+        "- against attr X=1 (seeds 1)",
+        with_control(hole),
+        extra_files=ran(
+            f"##RUN## {seeds[0]} {first} ",
+            f"##CONFIG## scenario=paper nNodes=50 time=900 runs=1 firstRun=1\n"
+            f"##CONFIG## attr X=1\n##RUN## 0{seeds[0]} {first} 95.1 18.4 258.5 12.51 6.06 27.79 "
+            "2.5 120.5 7.7219\n##CONFIG## scenario=paper nNodes=50 time=900 runs=19 firstRun=2\n"
+            "# was: ",
+        ),
+        cell=attacked_cell,
     )
     case(
         "attacked cell: a control with 50.0 nodes for 50",
