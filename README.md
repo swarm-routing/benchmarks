@@ -179,8 +179,9 @@ to blackhole and grayhole nodes:
   catalogue. The suite file says who the attackers are and how to read the
   result;
 - DSDV joins OLSR as a stock arm;
-- a protocol release and a tool release run it. A tool release that changes no
-  attacker is skipped by hand;
+- no release runs it yet (`triggers = []`). Its definition has a protocol
+  release and a tool release run it, which waits until a first run, dispatched
+  by hand, is recorded;
 - the number it measures, each arm's loss against its own control, is in
   `verdicts/losses/<run>.json` ("Verdicts" below);
 - before an arm's 20 seeds, one seed must show the attack firing on it. The
