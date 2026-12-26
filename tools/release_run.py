@@ -57,7 +57,7 @@ directory <date>-<name>), the suite's base pinned by digest
 stops the build), arms [<protocol>, <reference>, <stock arms>...], seeds, the
 suite's budget_minutes (ns3-campaign dispatch refuses a larger estimate), the
 protocol's module first (it names the campaign image), then its dependencies,
-one cell per family with the family's parameters as flags. Its header records
+one cell per family with the family's parameters as flags and its seed `blocks`. Its header records
 the suite and the trigger, which `record` copies into the run's manifest `notes` as a
 `trigger: ...` line (the overview reads it). Stdlib only; reads no network.
 """
@@ -180,7 +180,16 @@ def lock_pins(text):
         return got
 
     revision = get("IMAGE_OPTIMIZED_REVISION", COMMIT)
-    ref = f"{v.get('NS3_IMAGE_REPO')}:{v.get('NS3_VERSION')}-optimized-{revision[:7]}"
+    # The tag that names the digest (swarm-routing/.github#1355). A refreshed
+    # image's ends in -r<run id>-<attempt>, which the revision does not tell; a
+    # lock from before the key gets the tag its version and revision make.
+    made = f"{v.get('NS3_VERSION')}-optimized-{revision[:7]}"
+    tag = v.get("IMAGE_OPTIMIZED_TAG", made)
+    if not re.fullmatch(re.escape(made) + r"(?:-r[0-9]+-[0-9]+)?", tag):
+        raise Refused(
+            f"ns3-image.lock: IMAGE_OPTIMIZED_TAG {tag!r} is not {made}[-r<run id>-<attempt>]"
+        )
+    ref = f"{v.get('NS3_IMAGE_REPO')}:{tag}"
     if not BASE_REF.fullmatch(ref):
         raise Refused(f"ns3-image.lock: {ref} is not an ns3-dev optimized tag")
     return {
@@ -242,6 +251,8 @@ def plan_text(suite, arm, release, deps, name, trigger):
     for fam, spec in suite["families"].items():
         args = " ".join(_flag(k, v) for k, v in spec["parameters"].items())
         lines += ["", f"[cells.{fam}]", f'args = "{args}"']
+        if "blocks" in spec:
+            lines.append(f"blocks = {spec['blocks']}")
     return "\n".join(lines) + "\n"
 
 
@@ -558,6 +569,22 @@ def self_test():
             lambda key=key: lock_pins(_LOCK.replace(key, "X")),
             "ns3-image.lock: ",
         )
+    made = "3.49-optimized-81374d9"
+    for tag in (made, f"{made}-r51462901780-1"):
+        expect(
+            f"the lock's tag {tag}",
+            lock_pins(f"{_LOCK}IMAGE_OPTIMIZED_TAG={tag}\n")["base_image"],
+            {
+                "ref": f"ghcr.io/swarm-routing/ns3-dev:{tag}",
+                "digest": "sha256:" + "1" * 64,
+            },
+        )
+    for tag in ("", "3.49-optimized", "3.49-optimized-706bf93", "3.49-debug-81374d9", f"{made}-r5"):
+        refused(
+            f"the lock's tag {tag!r}",
+            lambda tag=tag: lock_pins(f"{_LOCK}IMAGE_OPTIMIZED_TAG={tag}\n"),
+            f"IMAGE_OPTIMIZED_TAG {tag!r} is not {made}",
+        )
     suite = pinned(unpinned, pins)
     refused("a suite with its own image", lambda: pinned(suite, pins), "comes from ns3-image.lock")
     pr = {"repository": "swarm-routing/ARA", "tag": "v0.5.0", "commit": _ARA}
@@ -674,12 +701,33 @@ def self_test():
     # ns-3 release only the suites whose triggers name it.
     every_suite = [pinned(s, pins) for s in load_suites(None)]
     names = {x["name"] for x in every_suite}
-    expect("suites", {"global", "manet-mobility"} <= names, True)
+    expect("suites", {"global", "manet-mobility", "attack-grid"} <= names, True)
     got = all_plans(every_suite, "protocol-release", pr, {}, {"ara": _WORKFLOW})
     expect(
-        "protocol plans every suite",
+        "protocol plans every suite that names it",
         sorted(got),
         ["manet-mobility-protocol-release-ara-v0-5-0", "protocol-release-ara-v0-5-0"],
+    )
+    # attack-grid names no trigger yet (#117): planned here as if it did.
+    on = [
+        {**s, "triggers": ["protocol-release"]} for s in every_suite if s["name"] == "attack-grid"
+    ]
+    refused(
+        "a suite without triggers",
+        lambda: all_plans([{**on[0], "triggers": []}], "protocol-release", pr, {}, {}),
+        "no suite runs protocol-release",
+    )
+    got.update(all_plans(on, "protocol-release", pr, {}, {"ara": _WORKFLOW}))
+    grid = tomllib.loads(got["attack-grid-protocol-release-ara-v0-5-0"])["cells"]
+    expect(
+        "attack-grid blocks",
+        {f: c.get("blocks") for f, c in grid.items()},
+        {f: 2 if f.startswith("paper-base") else None for f in grid},
+    )
+    expect(
+        "attacker flags",
+        [a for a in grid["fanet-main-grayhole-3"]["args"].split() if "hole" in a],
+        ["--grayhole=14,15,16,0.5"],
     )
     expect(
         "plan names its suite",

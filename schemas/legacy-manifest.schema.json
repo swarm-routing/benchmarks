@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/swarm-routing/benchmarks/blob/main/schemas/legacy-manifest.schema.json",
-  "title": "benchmarks legacy (pre-org) cell manifest, schema version 1",
-  "description": "legacy/<source>/<cell>/manifest.json: one cell imported byte for byte from a protocol repository's release tag, as it was published before the org's run format existed (ADR-0003). Not a run: runs/ manifests follow manifest.schema.json, and verdicts/ and the overview never read legacy/. tools/validate_run.py legacy enforces this file with the same stdlib interpreter, then checks it against the cell (sha256, ##PROV## commits and images, arms and seeds, defects, the #460 invalid entry). A field change bumps schema_version.",
+  "title": "benchmarks legacy (pre-org) cell manifest, schema versions 1 and 2",
+  "description": "legacy/<source>/<cell>/manifest.json: one cell imported byte for byte from a protocol repository's release tag, as it was published before the org's run format existed (ADR-0003). Not a run: runs/ manifests follow manifest.schema.json, and verdicts/ and the overview never read legacy/. tools/validate_run.py legacy enforces this file with the same stdlib interpreter, then checks it against the cell (sha256, ##PROV## commits and images, arms and seeds, defects, the #460 invalid entry). A field change bumps schema_version. Version 2 adds the defect kinds no-config and sd-check; a version 1 manifest stays valid and cannot declare them.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -20,8 +20,8 @@
   ],
   "properties": {
     "schema_version": {
-      "description": "This legacy manifest schema's version (independent of manifest.schema.json's).",
-      "const": 1
+      "description": "This legacy manifest schema's version (independent of manifest.schema.json's). New imports write 2.",
+      "enum": [1, 2]
     },
     "provenance": {
       "description": "Measured before the org's run format: never a current result (ADR-0003).",
@@ -151,7 +151,10 @@
         "additionalProperties": false,
         "required": ["kind", "detail"],
         "properties": {
-          "kind": {"enum": ["garbled-marker", "seeds-below-20", "duplicate-seed", "no-prov", "multi-commit"]},
+          "kind": {
+            "description": "no-config and sd-check need schema_version 2. no-config: no ##CONFIG## line, so the harness's own statement of the scenario is missing. sd-check: a '# stddev' line differs from the sample standard deviation of the arm's ##RUN## rows by more than ns3-tools v0.1.0 bench_parse allows, which rejects the cell.",
+            "enum": ["garbled-marker", "seeds-below-20", "duplicate-seed", "no-prov", "multi-commit", "no-config", "sd-check"]
+          },
           "detail": {"type": "string", "minLength": 1}
         }
       }

@@ -46,6 +46,8 @@ jobs:
         run: python3 -I tools/release/runs_notes.py --self-test
       - name: Release-run self-test (the plans a release trigger runs, #24)
         run: python3 -I tools/release_run.py --self-test
+      - name: Attack-fires self-test (one seed per arm before an attack-grid run, #117)
+        run: python3 -I tools/attack_fires.py --self-test
       - name: The example manifest validates
         run: python3 -I tools/validate_run.py manifest schemas/examples/manifest.example.json
       - name: Every run validates (a directory without a manifest fails; its image is ns3-image.lock's on its date, #211)
@@ -82,7 +84,7 @@ jobs:
 
   quality:
     # ruff (org ruff.toml) + the self-test under coverage, report-only.
-    uses: swarm-routing/.github/.github/workflows/reusable-python-ci.yml@9edaf97923a408b72e22d7ec658a8e5a7ed604af # main@2026-12-25
+    uses: swarm-routing/.github/.github/workflows/reusable-python-ci.yml@644124bbcccb9dace75ca1d1188a1a603ce00495 # main@2026-12-26
     with:
       paths: tools
       tests: tools/test_*.py
@@ -97,13 +99,13 @@ jobs:
     permissions:
       contents: read
       id-token: write
-    uses: swarm-routing/.github/.github/workflows/reusable-codecov.yml@9edaf97923a408b72e22d7ec658a8e5a7ed604af # main@2026-12-25
+    uses: swarm-routing/.github/.github/workflows/reusable-codecov.yml@644124bbcccb9dace75ca1d1188a1a603ce00495 # main@2026-12-26
     with:
       artifact: python-coverage
       flags: python
 
   licence:
-    uses: swarm-routing/.github/.github/workflows/reusable-licence-check.yml@9edaf97923a408b72e22d7ec658a8e5a7ed604af # main@2026-12-25
+    uses: swarm-routing/.github/.github/workflows/reusable-licence-check.yml@644124bbcccb9dace75ca1d1188a1a603ce00495 # main@2026-12-26
     with:
       dual-roots: 'tools/'
       core-roots: ''

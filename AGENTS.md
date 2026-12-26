@@ -25,7 +25,7 @@ legacy/<source>/<cell>/         a pre-org cell (ADR-0003): the file a release ta
 legacy/<source>/INDEX.md        generated from the cells' manifests (import_anthocnet.py index); never edit by hand
 suites/<name>.toml              a suite (ADR-0002, #23): families, seeds, reference and stock arms, admitted protocols, budget_minutes, triggers (base image and harness come from ns3-image.lock when a plan is written, #244); a run pins one by its preregistration URL at a commit
 schemas/manifest.schema.json    the run manifest (JSON Schema; schema_version 1)
-schemas/legacy-manifest.schema.json   the legacy cell manifest (its own schema_version 1; provenance pre-org)
+schemas/legacy-manifest.schema.json   the legacy cell manifest (its own schema_version: 2 for new imports, 1 stays valid; provenance pre-org)
 schemas/markers/v<N>.json       the marker-line contract versions the data may use (v1: routing-bench today)
 schemas/examples/               an example manifest that validates (made-up digests and commits)
 tools/validate_run.py           the validator CI runs (+ test_validate_run.py): runs, legacy cells, immutability — MIT OR GPL-2.0-only
@@ -33,6 +33,7 @@ tools/import_anthocnet.py       imports one family of AntHocNet's results/cells/
 tools/overview.py               verdicts/latest.json, history.json and OVERVIEW.md from the verdict files and the index; `check` fails on drift (#25) — MIT OR GPL-2.0-only
 tools/verdicts.py               verdicts/<run>.json from runs/ with the pinned readers (`make reader`; a bump appends to `READERS`, README "Verdicts"); `check` fails on drift (#89) — MIT OR GPL-2.0-only
 tools/release_run.py            a release trigger's payload -> one ns3-campaign plan per protocol, from suites/global.toml, and `record`, the collected run made a release run (#24; release-run.yml) — MIT OR GPL-2.0-only
+tools/attack_fires.py           one seed per arm of an attacked cell, before an attack-grid run: does the attack fire? (#117) — MIT OR GPL-2.0-only
 tools/release/                  the dataset release (#39): dist.sh (`make dist`: benchmarks-<ver>.tar.gz), runs_notes.py
                                 (Commitizen's pre-bump hook: the runs a release adds, with their pins, into CHANGELOG.md) — MIT OR GPL-2.0-only
 .cz.toml, CITATION.cff          SemVer releases through swarm-routing/.github's reusable-release.yml (release.yml); type: dataset
@@ -59,6 +60,7 @@ ruff check tools && ruff format --check tools       # the org ruff.toml, as reus
 make check                                          # lint (actionlint, ruff), test (self-tests, the example manifest, every run and legacy cell, immutable --base $(BASE), default origin/main), headers, org-sync check
 python3 -I tools/release/runs_notes.py --self-test  # the release notes' runs section, on a fixture repo
 python3 -I tools/release_run.py --self-test         # a release trigger's payload and the plans it generates
+python3 -I tools/attack_fires.py --self-test        # the one-seed check before an attack-grid run
 python3 -I tools/verdicts.py --self-test            # the verdict files, on a stand-in reader
 python3 -I tools/overview.py --self-test && python3 -I tools/overview.py check   # the generated overview (#25)
 make reader && python3 -I tools/verdicts.py check --readers ~/.cache/swarm-routing/sim-tools-readers   # every verdict, byte for byte

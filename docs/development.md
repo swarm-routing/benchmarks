@@ -65,6 +65,7 @@ shell`.
 | --- | --- | --- |
 | the validator's self-test on fixtures | `python3 -I tools/validate_run.py --self-test` | yes |
 | the release notes script | `python3 -I tools/release/runs_notes.py --self-test` | yes |
+| the attack-fires check (one seed per arm before an attack-grid run) | `python3 -I tools/attack_fires.py --self-test` | yes |
 | the example manifest | `python3 -I tools/validate_run.py manifest schemas/examples/manifest.example.json` | yes |
 | every run validates | `python3 -I tools/validate_run.py all` | yes |
 | one run | `python3 -I tools/validate_run.py check runs/2026-11-10-anthocnet-aodv-smoke` (any directory under `runs/`) | (part of `all`) |

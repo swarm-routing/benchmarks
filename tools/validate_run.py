@@ -45,8 +45,11 @@ What a full check enforces:
   - per scenario, the data's arms are the manifest's, and each arm ran exactly
     the manifest's seeds (>= 20, golden rule 6), once each;
   - per cell, and per seed slice of one (a block opens at each ##CONFIG##
-    scenario line): every key of the scenario's parameters that the ##CONFIG##
-    line carries has the manifest's value there, and its protocols= are the
+    scenario line): the attackers it names are the scenario's --blackhole and
+    --grayhole=<ids>,<p>, which ##CONFIG## prints as grayhole= and
+    grayholeDrop=, and none when it has none; every key of the scenario's
+    parameters that the ##CONFIG## line carries has the manifest's value there,
+    and its protocols= are the
     scenario's arms; each ##ARGS## line starts with harness.program, is one of
     the manifest's commands, carries every parameter ##CONFIG## does not
     (--key=value, or --key for a true flag such as diag), has the manifest's
@@ -72,7 +75,8 @@ keys schema_version (1), name (the file's), reference, first_seed, seeds (>= 20)
 admitted (the
 protocols other than the reference: each its repo, and optionally subdir or
 install; a label needs its evidence URL) and
-families (each exactly its parameters); a suite under suites/ also its
+families (each its parameters, and optionally blocks, the jobs a plan splits
+its seeds over); a suite under suites/ also its
 budget_minutes (runner-minutes per plan, > 0) and triggers (the release
 triggers that run it), which a version a run pinned may lack; optionally stock
 (arms every scenario runs besides the reference, neither it nor admitted). Only
@@ -101,6 +105,7 @@ import datetime
 import hashlib
 import io
 import json
+import math
 import os
 import re
 import shutil
@@ -357,10 +362,38 @@ def _shown(want):
     return json.dumps(want) if isinstance(want, bool) else str(want)
 
 
+# The harness's packet-dropping attackers (swarm-routing/sim-tools#127): it prints
+# --blackhole=<ids> as blackhole=, and --grayhole=<ids>,<p> as two keys, grayhole=
+# and grayholeDrop=, each only when set.
+ATTACKER_KEYS = ("blackhole", "grayhole", "grayholeDrop")
+
+
+def attacker_params(params):
+    """The ##CONFIG## attacker keys a scenario's parameters mean."""
+    out = {}
+    if params.get("blackhole", "") != "":
+        out["blackhole"] = params["blackhole"]
+    if params.get("grayhole", "") != "":
+        ids, _, drop = str(params["grayhole"]).rpartition(",")
+        out.update(grayhole=ids, grayholeDrop=drop)
+    return out
+
+
 def config_errors(where, config, scen):
     """One ##CONFIG## scenario line (its key=value fields) against the manifest's scenario."""
     errs = []
+    attackers = attacker_params(scen["parameters"])
+    for key in ATTACKER_KEYS:
+        # Both ways: attackers nobody named, and named ones the run did not have.
+        want, got = str(attackers.get(key, "")), config.get(key, "")
+        if got != want:
+            errs.append(
+                f"{where}: ##CONFIG## {key}={got or '(none)'}, the manifest's scenario "
+                f"{scen['name']} means {key}={want or '(none)'}"
+            )
     for key, want in scen["parameters"].items():
+        if key in ATTACKER_KEYS:
+            continue
         if key in config and not _agrees(want, config[key]):
             errs.append(
                 f"{where}: ##CONFIG## {key}={config[key]}, the manifest's scenario "
@@ -898,10 +931,17 @@ def suite_errors(s, name, planning=True):
         errs.append("families: none")
     else:
         for f, v in fam.items():
-            if not isinstance(v, dict) or set(v) != {"parameters"}:
-                errs.append(f"families.{f}: needs exactly parameters")
+            if not isinstance(v, dict) or set(v) - {"blocks"} != {"parameters"}:
+                errs.append(f"families.{f}: needs parameters, and takes only blocks besides")
             elif not isinstance(v["parameters"], dict):
                 errs.append(f"families.{f}: parameters is not a table")
+            elif "blocks" in v and not (
+                _int(v["blocks"])
+                and v["blocks"] >= 1
+                and _int(s["seeds"])
+                and s["seeds"] % v["blocks"] == 0
+            ):
+                errs.append(f"families.{f}: blocks is not an integer >= 1 that divides the seeds")
     return errs
 
 
@@ -1116,8 +1156,78 @@ REASON_460 = (
 )
 
 
+# Schema version 2 adds these defect kinds; version 1 manifests stay valid
+# without them (merged cells are immutable), and cannot declare them.
+LEGACY_VERSION = 2
+LEGACY_V2_KINDS = ("no-config", "sd-check")
+
+
 def _kv(body):
     return dict(t.split("=", 1) for t in body.split() if "=" in t[1:])
+
+
+# The harness's "# stddev <arm> pdr=.. delay=.." line against the sample standard
+# deviation of the arm's ##RUN## rows: ns3-tools v0.1.0 bench_parse's column
+# mapping check (parse_stddev, mapping_check), same rows, same tolerance, so that
+# a cell it rejects is recomputed as an sd-check defect without the reader.
+SD_RUN = re.compile(r"##RUN##\s+(\d+)\s+([A-Za-z][\w-]*)\s+(\S.*)$")
+SD_LINE = re.compile(r"^#\s+stddev\s+([A-Za-z][\w-]*)\s+(\S.*)$")
+# metric -> (its ##RUN## column, the half-ulps bench_parse allows for printing it
+# in the row and in the "# stddev" line)
+SD_METRICS = {
+    "pdr": (0, 0.05 + 0.005),
+    "delay": (1, 0.05 + 0.05),
+    "delay99": (2, 0.05 + 0.05),
+    "nrl": (4, 0.005 + 0.0005),
+    "nrl_bytes": (8, 0.00005 + 0.0005),
+}
+
+
+def _float(tok):
+    try:
+        return float(tok)
+    except ValueError:
+        return None
+
+
+def legacy_sd_check(text):
+    """(values checked, ["<arm> <metric>", ...] of those the rows do not reproduce)."""
+    runs, lines, pending = {}, [], {}
+    for line in text.splitlines():
+        r = SD_RUN.search(line)
+        if r:
+            seed, arm = int(r.group(1)), r.group(2)
+            pending.setdefault(arm, set()).add(seed)
+            row = [_float(t) for t in r.group(3).split()]
+            if row[0] is not None and math.isfinite(row[0]):
+                runs.setdefault(arm, {})[seed] = row
+            continue
+        s = SD_LINE.match(line.strip())
+        if not s:
+            continue
+        vals = {k: _float(v) for k, v in _kv(s.group(2)).items()}
+        vals = {k: v for k, v in vals.items() if v is not None}
+        if vals:
+            lines.append((s.group(1), vals, pending.pop(s.group(1), set())))
+    checks, fails = 0, []
+    for arm, vals, block in lines:
+        rows = runs.get(arm, {})
+        # several lines: one per seed slice, each over the rows printed since the last
+        if block and sum(1 for x in lines if x[0] == arm) > 1:
+            rows = {s: r for s, r in rows.items() if s in block}
+        for metric, (col, ulp) in SD_METRICS.items():
+            if metric not in vals:
+                continue
+            xs = [r[col] for r in rows.values() if len(r) > col and r[col] is not None]
+            xs = [x for x in xs if math.isfinite(x)]
+            if len(xs) < 2:
+                continue
+            mean = sum(xs) / len(xs)
+            sd = math.sqrt(sum((x - mean) ** 2 for x in xs) / (len(xs) - 1))
+            checks += 1
+            if abs(sd - vals[metric]) > ulp + 0.01 * max(sd, vals[metric]):
+                fails.append(f"{arm} {metric}")
+    return checks, fails
 
 
 def legacy_scan(text, contract):
@@ -1148,7 +1258,13 @@ def legacy_scan(text, contract):
                 continue
             prov.append(_kv(body))
         present.add(name)
-    return {"garbled": garbled, "present": present, "prov": prov, "rows": rows}
+    return {
+        "garbled": garbled,
+        "present": present,
+        "prov": prov,
+        "rows": rows,
+        "sd": legacy_sd_check(text),
+    }
 
 
 def _split_image(value):
@@ -1183,6 +1299,15 @@ def legacy_derived(scan):
         defects.append({"kind": "garbled-marker", "detail": "lines " + _ranges(scan["garbled"])})
     if not scan["prov"]:
         defects.append({"kind": "no-prov", "detail": "no ##PROV## line"})
+    if "CONFIG" not in scan["present"]:
+        defects.append({"kind": "no-config", "detail": "no ##CONFIG## line"})
+    checks, fails = scan["sd"]
+    if fails:
+        detail = (
+            f"{len(fails)} of {checks} '# stddev' values not reproduced from the ##RUN## rows: "
+            + ", ".join(dict.fromkeys(fails))
+        )
+        defects.append({"kind": "sd-check", "detail": detail})
     if len(measured) > 1:
         defects.append({"kind": "multi-commit", "detail": f"{len(measured)} commits"})
     for a, s in sorted(scan["rows"].items()):
@@ -1196,8 +1321,10 @@ def legacy_derived(scan):
 
 
 def legacy_missing(scan, contract):
-    """Required markers a cell lacks, other than ##PROV## (a declared no-prov defect)."""
-    return [x for x in contract["required"] if x != "PROV" and x not in scan["present"]]
+    """Required markers a cell lacks, other than ##PROV## and ##CONFIG## (declared
+    no-prov and no-config defects)."""
+    declared = ("PROV", "CONFIG")
+    return [x for x in contract["required"] if x not in declared and x not in scan["present"]]
 
 
 def legacy_invalid(scan, measured):
@@ -1283,6 +1410,10 @@ def legacy_cell_errors(cell_dir):
             )
     if m["arms"] != arms:
         errs.append("arms: not the cell's ##RUN## arms and seeds")
+    if m["schema_version"] < 2:
+        newer = {d["kind"] for d in m["defects"] + defects} & set(LEGACY_V2_KINDS)
+        if newer:
+            errs.append(f"defects: {', '.join(sorted(newer))} needs schema_version 2")
     if _norm(m["defects"]) != _norm(defects):
         errs.append(f"defects: declared {_norm(m['defects'])}, found {_norm(defects)}")
     inv, want_inv = m["invalid"], legacy_invalid(scan, m["measured"])
@@ -1406,7 +1537,7 @@ def legacy_build(cell, family, source, text, ancestry, records):
             }
         )
     return {
-        "schema_version": 1,
+        "schema_version": LEGACY_VERSION,
         "provenance": "pre-org",
         "cell": cell,
         "family": family,
@@ -1753,6 +1884,61 @@ def _legacy_self_test(expect):
         with open(mp, "w", encoding="utf-8") as f:
             json.dump(m, f)
 
+    # schema_version 2: no-config and sd-check, recomputed like the other defects
+    def sd_text(*lines, seeds=range(1, 21)):
+        rows = [f"##RUN## {s} anthocnet {90 + s % 2}.0 18.4 258.5 12.51 6.06" for s in seeds]
+        text = _legacy_cell_text(post, arms=("aodv",))
+        return text + "\n".join([*rows, *lines]) + "\n"
+
+    def kinds(text):
+        with tempfile.TemporaryDirectory() as root:
+            return [d["kind"] for d in build(root, "fam-x", text)[1]["defects"]]
+
+    def as_v1(m):
+        m.update(schema_version=1)
+
+    no_config = _legacy_cell_text(post).replace("##CONFIG##", "# config")
+    # 20 rows alternating 90/91: sample standard deviation 0.513
+    sd_ok = sd_text("# stddev anthocnet pdr=0.51 delay=0.0 nrl=0.000")
+    sd_bad = sd_text("# stddev anthocnet pdr=0.90 delay=0.0 nrl=0.000")
+    for name, text, want in (
+        ("no ##CONFIG## line", no_config, ["no-config"]),
+        ("a '# stddev' line the rows reproduce", sd_ok, []),
+        ("a '# stddev' line they do not", sd_bad, ["sd-check"]),
+        # a slice's line covers its own rows only: seeds 21-22 alone give 0.71
+        (
+            "one '# stddev' line per seed slice",
+            sd_ok
+            + "##RUN## 21 anthocnet 91.0 18.4 258.5 12.51 6.06\n"
+            + "##RUN## 22 anthocnet 90.0 18.4 258.5 12.51 6.06\n"
+            + "# stddev anthocnet pdr=0.71\n",
+            [],
+        ),
+        ("an arm with one row is not checked", sd_text("# stddev aodv2 pdr=9.9"), []),
+    ):
+        got = kinds(text)
+        expect(f"legacy: {name}", [] if got == want else [f"{got}, not {want}"], None)
+        case(f"{name} validates", None, text)
+    case("version 1 stays valid", None, _legacy_cell_text(post), as_v1)
+    case("no-config under version 1", "no-config needs schema_version 2", no_config, as_v1)
+    case("sd-check under version 1", "sd-check needs schema_version 2", sd_bad, as_v1)
+    case(
+        "version 3", "schema_version", _legacy_cell_text(post), lambda m: m.update(schema_version=3)
+    )
+    for name, text in (("no-config", no_config), ("sd-check", sd_bad)):
+        case(f"{name} undeclared", "defects: declared", text, lambda m: m.update(defects=[]))
+        case(
+            f"{name} stale",
+            "defects: declared",
+            _legacy_cell_text(post),
+            lambda m, k=name: m["defects"].append({"kind": k, "detail": "x"}),
+        )
+    case(
+        "sd-check with another detail",
+        "defects: declared",
+        sd_bad,
+        lambda m: m["defects"][0].update(detail="rounding"),
+    )
     case("no ##RUN## rows", "no ##RUN## line", _legacy_cell_text(post), after=strip_runs)
     case(
         "conflicting PROV digests",
@@ -1981,6 +2167,10 @@ def _suite_self_test(expect, failures, example, arms, seeds):
         ("reference", [], "reference: not a string"),
         ("base_image", {"ref": 42, "digest": "sha256:0"}, "are strings"),
         ("families", {"f": {"parameters": 7}}, "parameters is not a table"),
+        ("families", {"f": {"parameters": {}, "x": 1}}, "takes only blocks besides"),
+        ("families", {"f": {"parameters": {}, "blocks": 3}}, "blocks is not an integer"),
+        ("families", {"f": {"parameters": {}, "blocks": True}}, "blocks is not an integer"),
+        ("families", {"f": {"parameters": {}, "blocks": 2}}, None),
         ("extra", 1, "not a suite key"),
         ("admitted", {"aodv": {"repo": "a/b"}}, "is the reference arm"),
         ("admitted", {"ara": {"repo": "a/b", "label": "x"}}, "needs its evidence URL"),
@@ -2536,6 +2726,42 @@ def self_test():
             m, arms, seeds, extra=["##CONFIG## scenario=paper protocols=ara,olsr"]
         ),
     )
+    case(
+        "attackers the manifest does not name",
+        "##CONFIG## blackhole=24,25, the manifest's scenario paper-50n means blackhole=(none)",
+        cell=lambda m: _cell(m, arms, seeds, extra=["##CONFIG## scenario=paper blackhole=24,25"]),
+    )
+
+    def attacked(key, value, keys):
+        """The manifest names attackers; the cell's scenario line carries `keys`."""
+        return (
+            setp(["scenarios", 0, "parameters", key], value),
+            lambda m: _cell(m, arms, seeds).replace("firstRun=1\n", f"firstRun=1{keys}\n", 1),
+        )
+
+    for name, needle, key, value, keys in (
+        ("blackholes", None, "blackhole", "24,25", " blackhole=24,25"),
+        ("grayholes", None, "grayhole", "24,25,0.5", " grayhole=24,25 grayholeDrop=0.5"),
+        ("one blackhole", None, "blackhole", 24, " blackhole=24"),
+        ("other ids", "means blackhole=24,25", "blackhole", "24,25", " blackhole=24"),
+        ("no attackers", "blackhole=(none), the manifest", "blackhole", "24,25", ""),
+        (
+            "another drop probability",
+            "##CONFIG## grayholeDrop=0.2, the manifest's scenario paper-50n means grayholeDrop=0.5",
+            "grayhole",
+            "24,25,0.5",
+            " grayhole=24,25 grayholeDrop=0.2",
+        ),
+        (
+            "blackholes for grayholes",
+            "##CONFIG## blackhole=24,25, the manifest's scenario paper-50n means blackhole=(none)",
+            "grayhole",
+            "24,25,0.5",
+            " blackhole=24,25",
+        ),
+    ):
+        edit, cell = attacked(key, value, keys)
+        case(f"attacked cell: {name}", needle, edit, cell=cell)
     case(
         "##CONFIG## protocols in another order",
         None,
