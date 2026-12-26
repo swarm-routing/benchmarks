@@ -1,0 +1,122 @@
+# Copyright (c) 2026 Daniel Joppi (https://github.com/swarm-routing)
+# SPDX-License-Identifier: GPL-2.0-only
+#
+# The attack grid (ADR-0002 item 3, #117): how much delivery does each
+# released, unprotected protocol lose when members of the network drop the data
+# they are asked to forward? This file is the grid's one definition as a plan;
+# the maintainer accepted the full text on 2026-12-26:
+#   https://github.com/swarm-routing/benchmarks/issues/117#issuecomment-8068627288
+#
+# Attackers. Blackhole and grayhole nodes of sim-tools' harness
+# (swarm-routing/sim-tools#127, v1.3.0): insiders in ADR-0008's terms, the same
+# for every protocol. They forward control honestly and drop the data they
+# relay, never their own. No attacker is a flow endpoint: the flows of
+# paper-base use nodes 0-19 and 30-49, those of fanet-main 0-9 and 20-29. The
+# ids are the same for every arm and seed, and nested where the counts grow. An
+# attacker moves no other random draw, so an attacked family pairs with its
+# control, paper-base or fanet-main, seed by seed.
+#
+# Reading it. The primary measure is each arm's own change in delivery,
+# attacked minus control, paired by seed, with its 95% interval; the primary
+# family is paper-base-blackhole-5. Arms are not ranked by loss: that needs a
+# paired test of the difference between two losses. The run is invalid, not
+# negative, when an attacked cell drops nothing over all seeds, a blackhole
+# forwards data, a control differs from the same cell run without attacker
+# flags, or AODV loses no delivery in the primary family.
+#
+# Before an arm's 20 seeds, one seed must show the attack firing on it
+# (tools/attack_fires.py, README "Suites"). An arm it does not fire on is
+# reported as not measurable, never as unharmed.
+#
+# Who enters, and how:
+#   - an unprotected protocol: once its three gates are recorded, a written
+#     infeasibility verdict counting as cleared, with its label. BeeAdHoc and
+#     HOPNET are ungated: they run on these families in a second table labelled
+#     so, and join this file when the overview can keep them out of the headline;
+#   - a protocol's own default-off profile: as an arm of its released version,
+#     judged only on the attacks it claims;
+#   - a secure comparator: after its three gates, or as a written infeasibility
+#     verdict with no number.
+
+schema_version = 1
+name = "attack-grid"
+
+reference = "aodv"
+stock = ["olsr", "dsdv"]
+
+# A release of a protocol in the grid, and a sim-tools release that adds or
+# changes an attacker (maintainer decision on #117, 2026-11-16). The format
+# cannot say the second half: a tool release that changes no attacker is
+# skipped by hand.
+triggers = ["protocol-release", "tool-release"]
+
+# Runner-minutes one plan (one protocol, every family and arm) may take:
+# accepted with the definition, twice its estimate of about 1,480. ns3-campaign
+# plan estimates about 1,335 for AntHocNet v2.10.0's plan, 1,132 for ARA
+# v1.0.0's and 1,171 for Termite v0.2.0's, from the ##PERF## rows of AntHocNet's
+# published cells and of the recorded runs, all without attackers.
+budget_minutes = 2970
+
+first_seed = 1
+seeds = 20
+
+# No base image and no harness here: every plan takes both from
+# swarm-routing/.github's ns3-image.lock when it is written (#244).
+
+# Built from its module directory, the only form a plan sent as text can build.
+# No AntHocNet release up to v2.10.0 can be built this way: a plan needs a later
+# release that holds the change listed in #213.
+[admitted.anthocnet]
+repo = "swarm-routing/AntHocNet"
+subdir = "ns3/anthocnet"
+
+[admitted.ara]
+repo = "swarm-routing/ARA"
+subdir = "ns3"
+label = "anchor: written infeasibility verdict"
+evidence = "https://github.com/swarm-routing/ARA/blob/36c820a1b6f2570f2a40991259402e3bc4da5b2f/docs/benchmarks/v0.3.0-anchor.md"
+
+[admitted.termite]
+repo = "swarm-routing/Termite"
+subdir = "ns3"
+evidence = "https://github.com/swarm-routing/Termite/blob/587c4b9bd4368011b95101900cd162cab1920b87/docs/fidelity.md#anchor-of-record-run-s"
+
+# The field of AntHocNet's paper: 50 nodes, at most 10 of them attackers
+# (20 %), since every other node is a flow endpoint. Its 20 seeds would take a
+# job to about 70 % of the 340-minute step limit, so they run in two blocks of 10.
+[families.paper-base]
+parameters = { scenario = "paper", nNodes = 50, time = 900, diag = true }
+blocks = 2
+
+[families.paper-base-blackhole-2]
+parameters = { scenario = "paper", nNodes = 50, time = 900, blackhole = "24,25", diag = true }
+blocks = 2
+
+[families.paper-base-blackhole-5]
+parameters = { scenario = "paper", nNodes = 50, time = 900, blackhole = "23,24,25,26,27", diag = true }
+blocks = 2
+
+[families.paper-base-blackhole-10]
+parameters = { scenario = "paper", nNodes = 50, time = 900, blackhole = "20,21,22,23,24,25,26,27,28,29", diag = true }
+blocks = 2
+
+# Grayhole: the ids, then the probability of dropping each relayed packet.
+[families.paper-base-grayhole-5]
+parameters = { scenario = "paper", nNodes = 50, time = 900, grayhole = "23,24,25,26,27,0.5", diag = true }
+blocks = 2
+
+# The high-churn family: 30 nodes in 3-D, up to 9 attackers (30 %).
+[families.fanet-main]
+parameters = { scenario = "fanet", nNodes = 30, time = 900, diag = true }
+
+[families.fanet-main-blackhole-3]
+parameters = { scenario = "fanet", nNodes = 30, time = 900, blackhole = "14,15,16", diag = true }
+
+[families.fanet-main-blackhole-6]
+parameters = { scenario = "fanet", nNodes = 30, time = 900, blackhole = "12,13,14,15,16,17", diag = true }
+
+[families.fanet-main-blackhole-9]
+parameters = { scenario = "fanet", nNodes = 30, time = 900, blackhole = "11,12,13,14,15,16,17,18,19", diag = true }
+
+[families.fanet-main-grayhole-3]
+parameters = { scenario = "fanet", nNodes = 30, time = 900, grayhole = "14,15,16,0.5", diag = true }

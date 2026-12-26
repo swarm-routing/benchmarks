@@ -167,8 +167,38 @@ four manet cells of sim-tools' family catalogue (`paper-base`,
 `sparse-static`, `high-mobility`, `large-scale`), on the global suite's arms
 and seeds. Only a protocol release runs it.
 
+[`suites/attack-grid.toml`](suites/attack-grid.toml) is the org's one attack
+grid (#117; the maintainer accepted
+[its definition](https://github.com/swarm-routing/benchmarks/issues/117#issuecomment-8068627288)
+on 2026-12-26). It measures how much delivery each unprotected protocol loses
+to blackhole and grayhole nodes:
+
+- each attacked cell is a family of its own, beside its control: four on
+  `paper-base` and four on `fanet-main`, both cells of sim-tools' family
+  catalogue. The suite file says who the attackers are and how to read the
+  result;
+- DSDV joins OLSR as a stock arm;
+- a protocol release and a tool release run it. A tool release that changes no
+  attacker is skipped by hand;
+- before an arm's 20 seeds, one seed must show the attack firing on it. The
+  release-run workflow checks this between `build` and `dispatch`, and by hand
+  it is:
+
+  ```bash
+  python3 -I tools/attack_fires.py plan.toml \
+      --image ghcr.io/swarm-routing/ns3-tools-dev@sha256:<digest>
+  ```
+
+  It runs every arm of the plan alone on the cell with the most attackers and
+  exits 1 when one is `NOT MEASURABLE`, which stops the release run. That arm is
+  reported so, never as unharmed.
+
+A family may set `blocks`, the number of jobs a plan splits its seeds over, for
+a cell whose seeds do not fit one job.
+
 Each budget is twice what `ns3-campaign plan` estimated for ARA v0.5.0's
 plan of that suite: the factor is 2× (maintainer decision 2026-12-09, #23).
+The attack grid's is twice the estimate its definition gives.
 A new suite's budget follows the same rule. `OVERVIEW.md` lists the
 protocols each suite admits, so a change to `suites/` needs it
 regenerated. That is not automatic: run `python3 -I tools/overview.py write`
@@ -384,8 +414,10 @@ off, then records each plan, one plan after another. The job `run` uses
 swarm-routing/sim-tools' `ns3-campaign`, pinned by commit in the workflow, to:
 
 1. build the campaign image from the plan's text (`build --inline`);
-2. dispatch every cell on it by digest, at the plan's cap, and wait for them;
-3. collect `runs/<date>-<trigger>-<arm>-<subject>/`.
+2. for a plan with attackers, check with one seed per arm that the attack
+   fires (`tools/attack_fires.py`, "Suites" above);
+3. dispatch every cell on it by digest, at the plan's cap, and wait for them;
+4. collect `runs/<date>-<trigger>-<arm>-<subject>/`.
 
 Then:
 
