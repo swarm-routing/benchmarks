@@ -60,7 +60,7 @@ ruff check tools && ruff format --check tools       # the org ruff.toml, as reus
 make check                                          # lint (actionlint, ruff), test (self-tests, the example manifest, every run and legacy cell, immutable --base $(BASE), default origin/main), headers, org-sync check
 python3 -I tools/release/runs_notes.py --self-test  # the release notes' runs section, on a fixture repo
 python3 -I tools/release_run.py --self-test         # a release trigger's payload and the plans it generates
-python3 -I tools/attack_fires.py --self-test        # the one-seed check before an attack-grid run
+python3 -I tools/attack_fires.py --self-test        # its fixtures only; the check itself takes a plan and an image (README "Suites")
 python3 -I tools/verdicts.py --self-test            # the verdict files, on a stand-in reader
 python3 -I tools/overview.py --self-test && python3 -I tools/overview.py check   # the generated overview (#25)
 make reader && python3 -I tools/verdicts.py check --readers ~/.cache/swarm-routing/sim-tools-readers   # every verdict, byte for byte

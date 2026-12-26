@@ -191,7 +191,10 @@ to blackhole and grayhole nodes:
 
   It runs every arm of the plan alone on the cell with the most attackers and
   exits 1 when one is `NOT MEASURABLE`, which stops the release run. That arm is
-  reported so, never as unharmed.
+  reported so, never as unharmed;
+- after the run, `validate_run.py` refuses it when an arm of an attacked cell is
+  not measurable: an attack line is missing for a seed, the attackers dropped
+  nothing of the arm over all seeds, or they relayed more frames than were sent.
 
 A family may set `blocks`, the number of jobs a plan splits its seeds over, for
 a cell whose seeds do not fit one job.

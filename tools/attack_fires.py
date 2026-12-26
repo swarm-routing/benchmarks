@@ -52,7 +52,7 @@ def attackers(args):
         if flag.startswith("--blackhole="):
             n += len(ids)
         elif flag.startswith("--grayhole="):
-            n += len(ids) - 1  # the last field is the drop probability
+            n += max(len(ids) - 1, 0)  # the last field is the drop probability
     return n
 
 
@@ -177,7 +177,7 @@ def self_test():
         False,
     )
     expect("attackers", attackers("--blackhole=1,2 --grayhole=3,4,5,0.5 --x=9,9"), 5)
-    expect("attacker-free flags", attackers("--blackhole= --diag"), 0)
+    expect("attacker-free flags", attackers("--blackhole= --grayhole= --diag"), 0)
     more = {**plan["cells"], "more": {"args": "--grayhole=1,2,3,0.5"}}
     expect("the cell with the most attackers", default_cell({"cells": more}), "more")
     expect("no attacked cell", default_cell({"cells": {"c": more["control"]}}), None)
