@@ -183,11 +183,12 @@ to blackhole and grayhole nodes:
   release and a tool release run it, which waits until a first run, dispatched
   by hand, is recorded. That run's plan comes from a copy of the suite file with
   only the `triggers` line changed. No check compares that line, so the run's
-  manifest `notes` say it, added after `release_run.py record`;
+  manifest `notes` say it, in a line of their own (`release_run.py record`
+  keeps it);
 - the number it measures, each arm's loss against its own control, is in
   `verdicts/losses/<run>.json` ("Verdicts" below). A run is invalid unless the
   whole 95% interval of AODV's `pdr` delta in `paper-base-blackhole-5` is below
-  0, fixed before the first run. No script checks this yet;
+  0, fixed before the first run; `validate_run.py all` refuses it otherwise;
 - before an arm's 20 seeds, one seed must show the attack firing on it. The
   release-run workflow checks this between `build` and `dispatch`, and by hand
   it is:
@@ -275,7 +276,9 @@ v1.3.0), `ns3_tool.bench_parse.paired_stats`. That function is the one
   gives the attacked cell minus the same arm's control cell, paired seed by
   seed: a negative `pdr` delta is delivery lost to the attackers. The control is
   the run's one scenario with the same parameters and arms and no attacker; a
-  run without it is refused. `delay99` and `nrl` cover the packets still
+  run without it is refused, and so is one whose recorded `##CONFIG##` or
+  `##ARGS##` settings differ between the two in more than the attackers and the
+  seed slice. `delay99` and `nrl` cover the packets still
   delivered. The arms are not ranked by loss.
 - **Labels:** a comparison whose arm the pinned suite admits with a `label`
   carries it, so the label travels with the numbers.
