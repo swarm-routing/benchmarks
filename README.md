@@ -427,6 +427,15 @@ manifest says what it replaces:
 Open the issue first: it says what was wrong with the old run. Both runs stay
 in the repository.
 
+### Known issues
+
+A defect in a merged run that leaves its verdict right needs no new run. It gets
+a row here, and the run stays as it is.
+
+| Run | Affected | Not affected | Read instead | Issue |
+|---|---|---|---|---|
+| `2026-12-24-protocol-release-termite-v0-2-0` | the `mac`, `route`, `ttl` and `chan` shares of the `# drops termite` lines: they count drop events, not packets, so the shares of `grid-rwp` add up to 128 % | PDR, delay, NRL, the verdict and `OVERVIEW.md`, and the other arms | the `term*` counts of the `##DROPID##` lines in the same file: one fate per packet | swarm-routing/Termite#347 |
+
 ## Legacy (pre-org) data
 
 [`legacy/`](legacy/) keeps the numbers measured before this repository's run
