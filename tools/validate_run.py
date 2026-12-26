@@ -1166,8 +1166,10 @@ def legacy_sd_check(text):
         s = SD_LINE.match(line.strip())
         if not s:
             continue
-        vals = {k: _float(v) for k, v in _kv(s.group(2)).items()}
-        vals = {k: v for k, v in vals.items() if v is not None}
+        # converted token by token: of a metric named twice, a value that is no
+        # number leaves the other one standing, as in bench_parse
+        toks = (t.partition("=") for t in s.group(2).split() if "=" in t)
+        vals = {k: x for k, _, v in toks if (x := _float(v)) is not None}
         if vals:
             lines.append((s.group(1), vals, pending.pop(s.group(1), set())))
     checks, fails = 0, []
@@ -1372,7 +1374,8 @@ def legacy_cell_errors(cell_dir):
     if m["arms"] != arms:
         errs.append("arms: not the cell's ##RUN## arms and seeds")
     if m["schema_version"] < 2:
-        newer = {d["kind"] for d in m["defects"] + defects} & set(LEGACY_V2_KINDS)
+        # one the manifest declares is already a schema error
+        newer = {d["kind"] for d in defects} & set(LEGACY_V2_KINDS)
         if newer:
             errs.append(f"defects: {', '.join(sorted(newer))} needs schema_version 2")
     if _norm(m["defects"]) != _norm(defects):
@@ -1875,14 +1878,35 @@ def _legacy_self_test(expect):
             + "# stddev anthocnet pdr=0.71\n",
             [],
         ),
+        # bench_parse skips a token that is no number and keeps the metric's other
+        # value: the first slice's line must not be lost, or the second is
+        # checked over both slices' rows
+        (
+            "a metric named twice, once with no number",
+            sd_text("# stddev anthocnet pdr=0.51 pdr=oops")
+            + "##RUN## 21 anthocnet 10.0 18.4 258.5 12.51 6.06\n"
+            + "##RUN## 22 anthocnet 11.0 18.4 258.5 12.51 6.06\n"
+            + "# stddev anthocnet pdr=0.71\n",
+            [],
+        ),
         ("an arm with one row is not checked", sd_text("# stddev aodv2 pdr=9.9"), []),
     ):
         got = kinds(text)
         expect(f"legacy: {name}", [] if got == want else [f"{got}, not {want}"], None)
         case(f"{name} validates", None, text)
     case("version 1 stays valid", None, _legacy_cell_text(post), as_v1)
-    case("no-config under version 1", "no-config needs schema_version 2", no_config, as_v1)
-    case("sd-check under version 1", "sd-check needs schema_version 2", sd_bad, as_v1)
+
+    def as_v1_undeclared(m):
+        m.update(schema_version=1, defects=[])
+
+    for name, text in (("no-config", no_config), ("sd-check", sd_bad)):
+        case(f"{name} under version 1", "matches none of its forms", text, as_v1)
+        case(
+            f"{name} undeclared under version 1",
+            f"{name} needs schema_version 2",
+            text,
+            as_v1_undeclared,
+        )
     case(
         "version 3", "schema_version", _legacy_cell_text(post), lambda m: m.update(schema_version=3)
     )
