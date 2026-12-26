@@ -68,6 +68,7 @@ import io
 import json
 import os
 import re
+import subprocess
 import sys
 import tempfile
 import tomllib
@@ -375,8 +376,8 @@ def record(run_dir, commit, runs_root=RUNS_DIR):
     tool's plans a release run: the preregistration is the plan's suite (its
     `# suite:` line) at `commit`, the commit that planned it (validate_run.py
     then checks the run against that version), the plan stays in the run as
-    `other`, and the notes carry the plan's trigger. Running it again changes
-    nothing (golden rule 5). Only a run directory directly under `runs_root`
+    `other`, and the notes carry the plan's trigger, before any line added by
+    hand (#265). Running it again changes nothing (golden rule 5). Only a run directory directly under `runs_root`
     (runs/) is written: the path is rebuilt from its checked name, never taken
     as given."""
     if not COMMIT.match(commit):
@@ -408,11 +409,13 @@ def record(run_dir, commit, runs_root=RUNS_DIR):
         raise Refused(f"files: {PLAN_FILE} is not listed once")
     plan[0]["kind"] = "other"
     m["preregistration"] = {"url": suite_url}
-    m["notes"] = (
+    notes = (
         "A release run (swarm-routing/benchmarks#24): plan.toml is the campaign plan "
         "tools/release_run.py generated from the suite the preregistration pins.\n"
         f"trigger: {trigger}"
     )
+    own = notes.splitlines()
+    m["notes"] = "\n".join(own + [x for x in m.get("notes", "").splitlines() if x not in own])
     with open(path, "w", encoding="utf-8") as f:
         json.dump(m, f, indent=2)
         f.write("\n")
@@ -527,6 +530,50 @@ IMAGE_OPTIMIZED_REVISION=81374d9{"0" * 33}
 ROUTING_BENCH_REPO=swarm-routing/sim-tools
 ROUTING_BENCH_BUILD_COMMIT={"2" * 40}
 """
+
+
+# A driver at its cap for two calls, then done: it logs one cell per call, and
+# would send a cell twice if a call were cut short.
+_DRIVER = """\
+import os, sys
+work = sys.argv[sys.argv.index("--work") + 1]
+if os.path.exists(os.path.join(work, "broken")):
+    sys.exit("dispatch refused")
+log = os.path.join(work, "runs.tsv")
+n = len(open(log).readlines()) if os.path.exists(log) else 0
+open(log, "a").write(f"cell-{n}\\t{n}\\n")
+done = n + 1 >= int(os.environ["CALLS"])
+print("all 3 job(s) dispatched" if done else "cap 1 reached; 1 of 3 dispatched", file=sys.stderr)
+"""
+
+
+def _dispatch_self_test(expect):
+    """tools/dispatch_cells.sh on a stand-in driver: its exit codes, and no call cut short."""
+    script = os.path.join(os.path.dirname(os.path.abspath(__file__)), "dispatch_cells.sh")
+    with tempfile.TemporaryDirectory() as d:
+        pkg = os.path.join(d, "ns3_tool")
+        os.makedirs(pkg)
+        for name, text in (("__init__.py", ""), ("campaign.py", _DRIVER)):
+            with open(os.path.join(pkg, name), "w", encoding="utf-8") as f:
+                f.write(text)
+
+        def sent(calls, minutes, broken=False):
+            work = tempfile.mkdtemp(dir=d)
+            if broken:
+                open(os.path.join(work, "broken"), "w").close()
+            env = {**os.environ, "PYTHONPATH": d, "PAUSE": "0", "CALLS": str(calls)}
+            args = ["bash", script, "plan.toml", work, str(minutes)]
+            rc = subprocess.run(args, env=env, capture_output=True, check=False).returncode
+            log = os.path.join(work, "runs.tsv")
+            if not os.path.exists(log):
+                return rc, 0
+            with open(log, encoding="utf-8") as f:
+                return rc, len(f.readlines())
+
+        expect("dispatch: all sent at once", sent(1, 5), (0, 1))
+        expect("dispatch: called again at the cap", sent(3, 5), (0, 3))
+        expect("dispatch: cells left when the time is up", sent(3, 0), (75, 1))
+        expect("dispatch: the driver's refusal", sent(1, 5, broken=True), (1, 0))
 
 
 def self_test():
@@ -852,6 +899,11 @@ def self_test():
         record(run, _ARA, runs)
         with open(mpath, encoding="utf-8") as f:
             expect("record is idempotent", f.read(), once)
+        added = f"{m['notes']}\nDispatched by hand."
+        collect({**m, "notes": added})
+        record(run, _ARA, runs)
+        with open(mpath, encoding="utf-8") as f:
+            expect("record keeps an added note", json.load(f)["notes"], added)
         refused("record short commit", lambda: record(run, _ARA[:7], runs), "not a 40-character")
         refused("record other suite pin", lambda: record(run, "f" * 40, runs), "is neither")
         collect({**collected, "preregistration": {"url": "https://github.com/x/issues/1"}})
@@ -867,6 +919,8 @@ def self_test():
         refused(
             "record a traversal", lambda: record(f"{run}/..", _ARA, runs), "not a run directory"
         )
+
+    _dispatch_self_test(expect)
 
     for f in failures:
         print(f"FAIL {f}")
