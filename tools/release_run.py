@@ -706,18 +706,17 @@ def self_test():
     expect(
         "protocol plans every suite that names it",
         sorted(got),
-        ["manet-mobility-protocol-release-ara-v0-5-0", "protocol-release-ara-v0-5-0"],
+        [
+            "attack-grid-protocol-release-ara-v0-5-0",
+            "manet-mobility-protocol-release-ara-v0-5-0",
+            "protocol-release-ara-v0-5-0",
+        ],
     )
-    # attack-grid names no trigger yet (#117): planned here as if it did.
-    on = [
-        {**s, "triggers": ["protocol-release"]} for s in every_suite if s["name"] == "attack-grid"
-    ]
     refused(
         "a suite without triggers",
-        lambda: all_plans([{**on[0], "triggers": []}], "protocol-release", pr, {}, {}),
+        lambda: all_plans([{**every_suite[0], "triggers": []}], "protocol-release", pr, {}, {}),
         "no suite runs protocol-release",
     )
-    got.update(all_plans(on, "protocol-release", pr, {}, {"ara": _WORKFLOW}))
     grid = tomllib.loads(got["attack-grid-protocol-release-ara-v0-5-0"])["cells"]
     expect(
         "attack-grid blocks",

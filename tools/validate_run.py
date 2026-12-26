@@ -123,10 +123,12 @@ SCHEMA_PATH = os.path.join(REPO, "schemas", "manifest.schema.json")
 MARKERS_DIR = os.path.join(REPO, "schemas", "markers")
 EXAMPLE_PATH = os.path.join(REPO, "schemas", "examples", "manifest.example.json")
 VERDICT_SCHEMA_PATH = os.path.join(REPO, "schemas", "verdict.schema.json")
+LOSSES_SCHEMA_PATH = os.path.join(REPO, "schemas", "losses.schema.json")
 INDEX_SCHEMA_PATH = os.path.join(REPO, "schemas", "runs-index.schema.json")
 VERDICTS_DIR = os.path.join(REPO, "verdicts")
 # verdicts/<yyyy-mm-dd>-<campaign>.json is a run's verdict; any other name there
 # is an aggregate its own generator writes and checks (the index, the overview).
+LOSSES = "losses"  # verdicts/losses/<run>.json: attacked against control (#117)
 RUN_VERDICT = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}-[a-z0-9][a-z0-9._-]*\.json$")
 MANIFEST = "manifest.json"
 
@@ -385,6 +387,34 @@ def attacker_params(params):
     return out
 
 
+def controls(m):
+    """({attacked scenario: its control}, [errors]): the control is the run's one
+    scenario with the same parameters and arms, and no attacker (#117)."""
+
+    def rest(scen):
+        return {k: v for k, v in scen["parameters"].items() if k not in ATTACKER_KEYS}
+
+    out, errs = {}, []
+    for scen in m["scenarios"]:
+        if not attacker_params(scen["parameters"]):
+            continue
+        same = [
+            s["name"]
+            for s in m["scenarios"]
+            if not attacker_params(s["parameters"])
+            and _same(rest(s), rest(scen))
+            and sorted(s["arms"]) == sorted(scen["arms"])
+        ]
+        if len(same) == 1:
+            out[scen["name"]] = same[0]
+        else:
+            errs.append(
+                f"{scen['name']}: {len(same)} control scenarios (the same parameters and arms, "
+                "no attacker), not 1"
+            )
+    return out, errs
+
+
 ATTACK_LINE = re.compile(r"^##DIAG## (\d+) (\S+) attack (.*)$", re.M)
 HOP_TX = re.compile(r"^##DROPID## (\d+) (\S+) hopTx=(\d+)", re.M)
 
@@ -597,6 +627,7 @@ def run_errors(run_dir, repo=REPO, lock=None):
     if lock is not None:
         errs += lock_errors(run_dir, m, lock)
     errs += reference_errors(run_dir, m, on_disk)
+    errs += controls(m)[1]
     contract = known_marker_versions().get(m["markers"]["schema_version"])
     if contract is None:
         return errs
@@ -738,6 +769,43 @@ def verdict_errors(doc, m, run_name, reference=None):
     return errs
 
 
+def losses_errors(doc, m, run_name, reader):
+    """verdicts/losses/<run>.json against the run; `reader`: its verdict file's."""
+    schema = load_json(LOSSES_SCHEMA_PATH)
+    errs = schema_errors(doc, schema, schema, "losses")
+    if errs:
+        return errs
+    if doc["run"] != run_name:
+        errs.append(f"losses: run {doc['run']} is not {run_name}")
+    if doc["reader"] != reader:
+        errs.append("losses: its reader is not the verdict file's")
+    pairs = controls(m)[0]
+    want = [
+        (s["name"], pairs[s["name"]], a)
+        for s in m["scenarios"]
+        if s["name"] in pairs
+        for a in s["arms"]
+    ]
+    got = [(x["scenario"], x["control"], x["arm"]) for x in doc["losses"]]
+    if got != want:
+        errs.append(f"losses: rows {got} are not the run's {want}")
+    return errs
+
+
+def losses_check(path, m, run_name, reader):
+    """Reports a run's losses file: there exactly when it has an attacked scenario."""
+    attacked = any(attacker_params(s["parameters"]) for s in m["scenarios"])
+    if not os.path.isfile(path):
+        return report(path, ["missing: a run with attackers has one (#117)"]) if attacked else True
+    if not attacked:
+        return report(path, ["the run has no attacked scenario"])
+    try:
+        doc = load_json(path)
+    except (OSError, ValueError) as e:
+        return report(path, [f"not readable ({e})"])
+    return report(path, losses_errors(doc, m, run_name, reader))
+
+
 def build_index(runs_root):
     """The runs index: every run with its manifest's pins, from the tree alone."""
     runs = []
@@ -822,6 +890,10 @@ def verdicts_check_all(runs_root, verdicts_root):
         ok = report(ipath, ["missing: the runs index (#89)"]) and ok
     for f in sorted(files - {f"{r}.json" for r in runs}):
         ok = report(os.path.join(verdicts_root, f), [f"{f}: no run of that name"]) and ok
+    losses = os.path.join(verdicts_root, LOSSES)
+    for f in sorted(os.listdir(losses)) if os.path.isdir(losses) else []:
+        if f not in {f"{r}.json" for r in runs}:
+            ok = report(os.path.join(losses, f), [f"{f}: no run of that name"]) and ok
     for r in sorted(runs):
         path = os.path.join(verdicts_root, f"{r}.json")
         if f"{r}.json" not in files:
@@ -839,6 +911,8 @@ def verdicts_check_all(runs_root, verdicts_root):
             continue
         ref = preregistered_reference(os.path.join(runs_root, r), m)
         ok = report(path, verdict_errors(doc, m, r, ref)) and ok
+        reader = doc.get("reader") if isinstance(doc, dict) else None
+        ok = losses_check(os.path.join(losses, f"{r}.json"), m, r, reader) and ok
     return ok
 
 
@@ -1690,7 +1764,7 @@ def immutable_errors(repo, base):
         status, path = line.split("\t", 1)
         parts = path.split("/")
         if parts[0] == "verdicts":
-            if len(parts) != 2 or not RUN_VERDICT.match(parts[1]):
+            if parts[1:-1] not in ([], [LOSSES]) or not RUN_VERDICT.match(parts[-1]):
                 continue  # a generated aggregate (index, overview): checked by its generator
             # a merged run's verdict file is immutable like the run (#89); it may be
             # added once, for a run merged before verdicts existed
@@ -2029,6 +2103,45 @@ def _legacy_self_test(expect):
     case("stray file", "expected exactly", _legacy_cell_text(post), after=stray)
 
 
+def _losses_self_test(expect, example, reader, metric):
+    """verdicts/losses/: the schema, the pairing with the run, when a run has one."""
+    schema = load_json(LOSSES_SCHEMA_PATH)
+    expect("losses schema uses only enforced keywords", unsupported_keywords(schema), None)
+    name = f"{example['date']}-{example['campaign']}"
+    plain = example["scenarios"][0]
+    hole = {**plain, "name": "hole", "parameters": {**plain["parameters"], "blackhole": "24,25"}}
+    m = {**example, "scenarios": [plain, hole]}
+    row = {"n": 20, "metrics": {"pdr": metric}, "verdict": "PAIRED-WORSE"}
+    pair = {"scenario": "hole", "control": plain["name"]}
+    rows = [{**pair, "arm": a, **row} for a in plain["arms"]]
+    doc = {"schema_version": 1, "run": name, "reader": reader, "losses": rows}
+    for what, changed, needle in (
+        ("losses validate", {}, None),
+        ("losses of another run", {"run": "2026-01-01-x"}, "is not"),
+        ("losses by another reader", {"reader": {**reader, "tag": "v9.0.0"}}, "its reader is not"),
+        ("losses without an arm", {"losses": rows[1:]}, "are not the run's"),
+        ("losses against another control", {"losses": [{**rows[0], "control": "x"}]}, "are not"),
+        ("no losses", {"losses": []}, "at least 1 required"),
+    ):
+        expect(what, losses_errors({**doc, **changed}, m, name, reader), needle)
+    with tempfile.TemporaryDirectory() as d:
+        path = os.path.join(d, "x.json")
+        for what, run, text, needle in (
+            ("no attackers, no file", example, None, None),
+            ("attackers, no file", m, None, "a run with attackers has one"),
+            ("attackers, a file", m, json.dumps(doc), None),
+            ("attackers, not JSON", m, "{", "not readable"),
+            ("no attackers, a file", example, json.dumps(doc), "no attacked scenario"),
+        ):
+            if text is not None:
+                with open(path, "w", encoding="utf-8") as f:
+                    f.write(text)
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                ok = losses_check(path, run, name, reader)
+            expect(f"losses file: {what}", [] if ok else [buf.getvalue()], needle)
+
+
 def _verdict_self_test(expect, example):
     """verdicts/: the schema, the pairing with runs/, the comparisons."""
     schema = load_json(VERDICT_SCHEMA_PATH)
@@ -2059,6 +2172,7 @@ def _verdict_self_test(expect, example):
         ],
     }
     expect("verdict validates", verdict_errors(doc, example, name), None)
+    _losses_self_test(expect, example, doc["reader"], metric)
     expect("verdict of another run", verdict_errors(doc, example, "2026-01-01-x"), "is not")
     expect("verdict at the registered reference", verdict_errors(doc, example, name, "aodv"), None)
     flipped = {
@@ -2784,6 +2898,20 @@ def self_test():
         cell=lambda m: _cell(m, arms, seeds, extra=["##CONFIG## scenario=paper blackhole=24,25"]),
     )
 
+    # an attacked scenario needs its control: the same scenario, no attacker
+    control = {"cells/control.txt": _cell(fresh(), arms, seeds)}
+
+    def with_control(edit, **changed):
+        def mutate(m):
+            plain = json.loads(json.dumps(m["scenarios"][0]))
+            edit(m)
+            plain["parameters"].update(changed)
+            m["scenarios"].append({**plain, "name": "control"})
+            entry = {"path": "cells/control.txt", "kind": "cell", "scenario": "control"}
+            m["files"].append({**entry, "sha256": "0" * 64})
+
+        return mutate
+
     def attacked(key, value, keys):
         """The manifest names attackers; the cell's scenario line carries `keys`."""
         return (
@@ -2832,7 +2960,7 @@ def self_test():
         ),
     ):
         edit, cell = attacked(key, value, keys)
-        case(f"attacked cell: {name}", needle, edit, cell=cell)
+        case(f"attacked cell: {name}", needle, with_control(edit), cell=cell, extra_files=control)
     first, last = arms[0], arms[-1]
     for name, needle, lines in (
         (
@@ -2867,8 +2995,23 @@ def self_test():
         case(
             f"attacked cell: {name}",
             needle,
-            setp(["scenarios", 0, "parameters", "blackhole"], "24,25"),
+            with_control(setp(["scenarios", 0, "parameters", "blackhole"], "24,25")),
+            extra_files=control,
             cell=lambda m, lines=lines: _cell(m, arms, seeds, extra=lines).replace(
+                "firstRun=1\n", "firstRun=1 blackhole=24,25\n", 1
+            ),
+        )
+    hole = setp(["scenarios", 0, "parameters", "blackhole"], "24,25")
+    for name, edit, files in (
+        ("no control", hole, None),
+        ("a control with other parameters", with_control(hole, pause=30), control),
+    ):
+        case(
+            f"attacked cell: {name}",
+            "paper-50n: 0 control scenarios",
+            edit,
+            extra_files=files,
+            cell=lambda m: _cell(m, arms, seeds, extra=attack_lines()).replace(
                 "firstRun=1\n", "firstRun=1 blackhole=24,25\n", 1
             ),
         )
@@ -3088,13 +3231,14 @@ def self_test():
             g("init", "-q", "-b", "main")
             os.makedirs(os.path.join(repo, "runs", "2026-11-20-a"))
             os.makedirs(os.path.join(repo, "legacy", "src", "c1"))
-            os.makedirs(os.path.join(repo, "verdicts"))
+            os.makedirs(os.path.join(repo, "verdicts", "losses"))
             for rel, text in (
                 ("runs/2026-11-20-a/c.txt", "1\n"),
                 ("runs/2026-11-20-a/d.txt", "2\n"),
                 ("legacy/src/c1/c1.txt", "1\n"),
                 ("legacy/src/INDEX.md", "i\n"),
                 ("verdicts/2026-11-20-a.json", "{}\n"),
+                ("verdicts/losses/2026-11-20-a.json", "{}\n"),
             ):
                 with open(os.path.join(repo, rel), "w", encoding="utf-8") as f:
                     f.write(text)
@@ -3116,6 +3260,12 @@ def self_test():
 
             scenario("new run", None, lambda: write("runs/2026-11-21-b/c.txt", "x\n"))
             scenario("new verdict", None, lambda: write("verdicts/2026-11-21-b.json", "{}\n"))
+            scenario("new losses", None, lambda: write("verdicts/losses/2026-11-21-b.json", "{}\n"))
+            scenario(
+                "a merged losses file edited",
+                "edits a merged verdict",
+                lambda: write("verdicts/losses/2026-11-20-a.json", "{ }\n"),
+            )
             scenario("an aggregate changes", None, lambda: write("verdicts/index.json", "[]\n"))
             scenario(
                 "edit a merged verdict",
