@@ -449,7 +449,7 @@ def cell_settings(texts, numeric=()):
             elif name == "ARGS":
                 opts = [t[2:].partition("=") for t in toks if t.startswith("--")]
                 block |= fields("--", [(k, v if eq else "true") for k, eq, v in opts])
-            elif name == "RUN" and len(toks) > 1 and COUNT.fullmatch(toks[0]):
+            elif name == "RUN" and len(toks) > 1 and toks[0].isdecimal():
                 rows.append((toks[1], int(toks[0])))  # another seed: reported by cell_errors
     return out
 
@@ -2719,6 +2719,16 @@ def _lock_self_test(expect, failures, example, arms):
                 return kept
 
             lock_only("a run before the lock is not checked", None, "2026-11-10", other)
+            before = "2026-11-10-before-the-lock"
+            lock_only("a run to confirm", None, before[:10], other, campaign=before[11:])
+            lock_only(
+                "a confirmation of a run dated before the lock passes",
+                None,
+                "2026-12-08",
+                other,
+                notes=f"confirms: {before}",
+                campaign="confirm-before",
+            )
             lock_only("a run on the lock's digest passes", None, "2026-11-20", old)
             lock_only(
                 "a run off the lock's digest fails", "is not ns3-image.lock's", "2026-12-01", old
@@ -3295,6 +3305,9 @@ def self_test():
         ),
         cell=attacked_cell,
     )
+    long = f"##CONFIG## x=1\n%s##RUN## {10**18} {first} 1\n"
+    got = cell_settings([long % "##CONFIG## attr X=1\n"])
+    expect("a 19-digit seed is compared", [] if list(got) == [(first, 10**18)] else [got], None)
     case(
         "attacked cell: a control with 50.0 nodes for 50",
         None,

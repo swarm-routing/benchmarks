@@ -415,13 +415,14 @@ def record(run_dir, commit, runs_root=RUNS_DIR):
         "tools/release_run.py generated from the suite the preregistration pins.\n"
         f"trigger: {trigger}"
     )
-    own, old = notes.split("\n"), m.get("notes") or notes
+    # Lines as the validator splits them, each with its own terminator.
+    own, old = notes.splitlines(), (m.get("notes") or notes).splitlines(keepends=True)
     added = [
         x
-        for x in old.split("\n")
-        if x.rstrip("\r") not in own and not x.strip().startswith("confirms:")
+        for x in old
+        if "".join(x.splitlines()) not in own and not x.strip().startswith("confirms:")
     ]
-    m["notes"] = "\n".join(own + added)
+    m["notes"] = "\n".join([notes, "".join(added)] if added else [notes])
     with open(path, "w", encoding="utf-8") as f:
         json.dump(m, f, indent=2)
         f.write("\n")
@@ -908,7 +909,9 @@ def self_test():
         for what, old, new in (
             ("an added note", "\nDispatched by hand.", None),
             ("its line endings", "\nBy hand.\r\nTwo\u2028lines.\n", None),
-            ("no confirms line", "\nBy hand.\nconfirms: 2026-01-01-x", "\nBy hand."),
+            ("no confirms line", "\nBy hand.\nconfirms: 2026-01-01-x", "\nBy hand.\n"),
+            ("a note after confirms", "\nconfirms: 2026-01-01-x\u2028By hand.", "\nBy hand."),
+            ("a note before it", "\nBy hand.\u2028confirms: 2026-01-01-x", "\nBy hand.\u2028"),
         ):
             collect({**m, "notes": m["notes"] + old})
             record(run, _ARA, runs)
