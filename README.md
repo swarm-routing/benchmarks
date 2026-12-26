@@ -520,8 +520,8 @@ Each `legacy/<source>/<cell>/manifest.json` follows
 `validate_run.py legacy all` recomputes the defects, the `invalid` entry, the
 arms, the commits and the images from each cell and requires them equal to
 the manifest; `immutable` covers `legacy/` too. Supersession is carried by the
-newer record only, and `INDEX.md` derives "superseded by" from it, so no
-merged manifest is ever edited.
+newer record only, and `INDEX.md` derives "superseded by" from it, with the
+entry's scope, so no merged manifest is ever edited.
 
 Import a family (one family per PR, from a release tag; `--ns3-tools` is the
 `python/` directory of the ns3-tools release AntHocNet's `ns3-tools.lock`
@@ -536,6 +536,11 @@ python3 -I tools/import_anthocnet.py --src ../AntHocNet --tag v2.6.1 --family st
     --ns3-tools ../ns3-tools-v0.1.0/python
 python3 -I tools/validate_run.py legacy all
 ```
+
+When a cell replaces an earlier one, or a part of it (its header says so), add
+`--supersedes FILE` to the import. FILE is a JSON object, `{cell: [entry, ...]}`,
+with the entries of the manifest's `supersedes`. It cannot be added after the
+merge.
 
 ## Releases
 

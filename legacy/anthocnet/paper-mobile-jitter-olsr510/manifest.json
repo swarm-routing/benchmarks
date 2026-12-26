@@ -62,5 +62,13 @@
     "schema_version": 1
   },
   "defects": [],
-  "invalid": []
+  "invalid": [],
+  "supersedes": [
+    {
+      "target": "legacy/anthocnet/paper-mobile-jitter",
+      "scope": "the olsr arm's PDR, dOff50, dOff90 and drop shares",
+      "issue": "https://github.com/swarm-routing/AntHocNet/issues/510",
+      "pr": "https://github.com/swarm-routing/AntHocNet/pull/511"
+    }
+  ]
 }

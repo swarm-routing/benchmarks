@@ -10,7 +10,7 @@ current results: verdicts and the overview never read them (ADR-0003).
 |---|---|---|---|---|---|---|---|
 | [`disaster-main-pc769`](disaster-main-pc769/manifest.json) | disaster | v2.6.1 | `7883f19` | `ghcr.io/danieljoppi/ns3:3.42-opt` (unverified) | seeds-below-20: anthocnet 2, aodv 2, olsr 2, oracle 2 | - | - |
 | [`disaster-main-v240`](disaster-main-v240/manifest.json) | disaster | v2.6.1 | `bb628a0` | `ghcr.io/danieljoppi/ns3:3.42-opt` (unverified) | - | - | - |
-| [`paper-mobile-jitter`](paper-mobile-jitter/manifest.json) | paper | v2.6.1 | `ce81eef` | `ghcr.io/danieljoppi/ns3:3.42-opt` (unverified) | - | - | - |
+| [`paper-mobile-jitter`](paper-mobile-jitter/manifest.json) | paper | v2.6.1 | `ce81eef` | `ghcr.io/danieljoppi/ns3:3.42-opt` (unverified) | - | - | `legacy/anthocnet/paper-mobile-jitter-olsr510` (the olsr arm's PDR, dOff50, dOff90 and drop shares) |
 | [`paper-mobile-jitter-cap1s`](paper-mobile-jitter-cap1s/manifest.json) | paper | v2.6.1 | `4c8482f` | `ghcr.io/danieljoppi/ns3:3.42-opt` (unverified) | - | - | - |
 | [`paper-mobile-jitter-olsr510`](paper-mobile-jitter-olsr510/manifest.json) | paper | v2.6.1 | `bd1f4e4` | `ghcr.io/danieljoppi/ns3:3.42-opt` (unverified) | - | - | - |
 | [`paper-mobile-timerjitter0`](paper-mobile-timerjitter0/manifest.json) | paper | v2.6.1 | `ce81eef` | `ghcr.io/danieljoppi/ns3:3.42-opt` (unverified) | - | - | - |
