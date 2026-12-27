@@ -519,7 +519,8 @@ sends the route error, which RFC 3561 section 6.11 asks for as step 1
 not measured on these cells. On ns-3.49, with 20 paired seeds and Nakagami
 fading, adding only that step raised AODV's PDR by 4.01 [3.16, 4.87] percentage
 points with `rwp` mobility and by 4.45 [3.41, 5.49] with `gaussmarkov`, and
-lowered its NRL by 21.68 and 26.73
+lowered its NRL by 21.68 and 26.73. The slowest packets got slower: `delay99` rose
+by 564 ms and 1,059 ms, the mean delay by nothing and 10.9 ms
 ([measurement](https://github.com/swarm-routing/sim-tools/issues/577#issuecomment-8123262966)).
 
 ## Legacy (pre-org) data
