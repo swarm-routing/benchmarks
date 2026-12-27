@@ -1,0 +1,160 @@
+{
+  "schema_version": 2,
+  "provenance": "pre-org",
+  "cell": "sat-failcell-cbr521",
+  "family": "sat",
+  "source": {
+    "repo": "swarm-routing/AntHocNet",
+    "tag": "v2.6.1",
+    "commit": "7faa3f9043a18d14913501a1d053201808c6041d",
+    "path": "results/cells/sat-failcell-cbr521.txt",
+    "sha256": "97f665f48110528a08a5f7369baec7ea8867e8837c5832d2c24751b188c889c3"
+  },
+  "measured": [
+    {
+      "commit": "d26ae64026fcd15d100c0c20567c0651a472cd95",
+      "ref": "main",
+      "run_ids": [
+        37172253492
+      ],
+      "contains_fix": true,
+      "ancestry": "git"
+    }
+  ],
+  "images": [
+    {
+      "role": "run",
+      "ref": "ghcr.io/danieljoppi/ns3:3.42-opt",
+      "digest": "sha256:af6b50155528164de33764f059a2736d31bf4cca1c4778009c93fb6620ddc95e",
+      "verified": false,
+      "digest_source": "https://github.com/swarm-routing/AntHocNet/blob/77e71237e178966ee50962f0dd6333b1a9a9a571/docker/README.md",
+      "digest_read": "2026-11-11"
+    }
+  ],
+  "arms": [
+    {
+      "arm": "anthocnet",
+      "seeds": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20
+      ]
+    },
+    {
+      "arm": "aodv",
+      "seeds": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20
+      ]
+    },
+    {
+      "arm": "olsr",
+      "seeds": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20
+      ]
+    },
+    {
+      "arm": "oracle",
+      "seeds": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20
+      ]
+    }
+  ],
+  "markers": {
+    "schema_version": 1
+  },
+  "defects": [
+    {
+      "kind": "no-config",
+      "detail": "no ##CONFIG## line"
+    }
+  ],
+  "invalid": [],
+  "supersedes": [
+    {
+      "target": "https://github.com/swarm-routing/AntHocNet/blob/4ca305b201bdf5828ed4bdd333cc09cb2e6d6c6e/docs/benchmarks/satellite/isl-grid.md",
+      "scope": "the failcell tables, every arm: the sources sent 1 s on, 1 s off, half the configured rate",
+      "issue": "https://github.com/swarm-routing/AntHocNet/issues/521",
+      "pr": "https://github.com/swarm-routing/AntHocNet/pull/524"
+    },
+    {
+      "target": "legacy/anthocnet/sat-failcell-olsr513",
+      "scope": "every arm: the sources sent 1 s on, 1 s off, half the configured rate",
+      "issue": "https://github.com/swarm-routing/AntHocNet/issues/521",
+      "pr": "https://github.com/swarm-routing/AntHocNet/pull/524"
+    }
+  ]
+}
