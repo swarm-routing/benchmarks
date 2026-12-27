@@ -112,7 +112,8 @@ is a complete example (its digests and commits are made up).
      (`make ns3-lock` then fetches into it). A shallow clone is refused:
      `make ns3-lock` deepens one. An outdated clone is not detected, and
      may accept an image the lock has since replaced: run `make ns3-lock`
-     before a direct `validate_run.py` call (`make check` and CI do).
+     before a direct `validate_run.py` call (`make check` and CI do), with
+     `NS3_LOCK_DIR=DIR` for a clone you pass as `--ns3-lock DIR`.
    - Without the clone, `check` and `all` fail; they do not skip the rule.
    - A run dated before the lock's first version predates the rule.
    - Legacy cells are never checked.
@@ -500,7 +501,7 @@ a row here, and the run stays as it is.
 
 | Run | Affected | Not affected | Read instead | Issue |
 |---|---|---|---|---|
-| `2026-12-24-protocol-release-termite-v0-2-0` | the `mac`, `route`, `ttl` and `chan` shares of the `# drops termite` lines: they count drop events, not packets, so the shares of `grid-rwp` add up to 128 % | PDR, delay, NRL, the verdict and `OVERVIEW.md`, and the other arms | the `term*` counts of the `##DROPID##` lines in the same file: one fate per packet | swarm-routing/Termite#347 |
+| `2026-12-24-protocol-release-termite-v0-2-0` | the `mac`, `route`, `ttl` and `chan` shares of the `# drops termite` lines: they count drop events, not packets, so the line of `grid-rwp` adds up to 128 %, its PDR of 44 % included | PDR, delay, NRL, the verdict and `OVERVIEW.md`, and the other arms | the `term*` counts of the `##DROPID##` lines in the same file: one fate per packet | swarm-routing/Termite#347 |
 
 A legacy cell keeps what was published, and its manifest declares only the
 defects that the validator can recompute from the file. A defect of the harness
