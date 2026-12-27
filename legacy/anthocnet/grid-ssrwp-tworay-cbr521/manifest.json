@@ -1,0 +1,180 @@
+{
+  "schema_version": 2,
+  "provenance": "pre-org",
+  "cell": "grid-ssrwp-tworay-cbr521",
+  "family": "grid",
+  "source": {
+    "repo": "swarm-routing/AntHocNet",
+    "tag": "v2.6.1",
+    "commit": "7faa3f9043a18d14913501a1d053201808c6041d",
+    "path": "results/cells/grid-ssrwp-tworay-cbr521.txt",
+    "sha256": "38f3146a54550e762f800c3da8c3280726fe2910fc76727b194be813b658ca28"
+  },
+  "measured": [
+    {
+      "commit": "d26ae64026fcd15d100c0c20567c0651a472cd95",
+      "ref": "main",
+      "run_ids": [
+        37169507825
+      ],
+      "contains_fix": true,
+      "ancestry": "git"
+    }
+  ],
+  "images": [
+    {
+      "role": "run",
+      "ref": "ghcr.io/danieljoppi/ns3:3.42-opt",
+      "digest": "sha256:af6b50155528164de33764f059a2736d31bf4cca1c4778009c93fb6620ddc95e",
+      "verified": false,
+      "digest_source": "https://github.com/swarm-routing/AntHocNet/blob/77e71237e178966ee50962f0dd6333b1a9a9a571/docker/README.md",
+      "digest_read": "2026-11-11"
+    }
+  ],
+  "arms": [
+    {
+      "arm": "anthocnet",
+      "seeds": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20
+      ]
+    },
+    {
+      "arm": "aodv",
+      "seeds": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20
+      ]
+    },
+    {
+      "arm": "dsdv",
+      "seeds": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20
+      ]
+    },
+    {
+      "arm": "olsr",
+      "seeds": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20
+      ]
+    },
+    {
+      "arm": "oracle",
+      "seeds": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20
+      ]
+    }
+  ],
+  "markers": {
+    "schema_version": 1
+  },
+  "defects": [],
+  "invalid": [],
+  "supersedes": [
+    {
+      "target": "legacy/anthocnet/grid-ssrwp-tworay",
+      "scope": "every arm: the sources sent 1 s on, 1 s off, half the configured rate",
+      "issue": "https://github.com/swarm-routing/AntHocNet/issues/521",
+      "pr": "https://github.com/swarm-routing/AntHocNet/pull/524"
+    },
+    {
+      "target": "legacy/anthocnet/grid-ssrwp-tworay-olsr510",
+      "scope": "every arm: the sources sent 1 s on, 1 s off, half the configured rate",
+      "issue": "https://github.com/swarm-routing/AntHocNet/issues/521",
+      "pr": "https://github.com/swarm-routing/AntHocNet/pull/524"
+    }
+  ]
+}
