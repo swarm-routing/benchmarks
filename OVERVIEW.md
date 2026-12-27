@@ -21,6 +21,46 @@ leaves the suites.
 | `global` | aodv | olsr | anthocnet, ara (anchor: written infeasibility verdict), termite |
 | `manet-mobility` | aodv | olsr | anthocnet, ara (anchor: written infeasibility verdict) |
 
+## fanet-main
+
+| Protocol | vs | n | dPDR (pp) [95% CI] | d delay99 (ms) [95% CI] | dNRL [95% CI] | Verdict | Run | Commit | Image |
+|---|---|---|---|---|---|---|---|---|---|
+| ara (anchor: written infeasibility verdict) | aodv | 20 | -5.13 [-7.54, -2.73] | -390.55 [-535.75, -267.85] | -2.31 [-2.36, -2.25] | PAIRED-MIXED | `2026-12-26-attack-grid-protocol-release-ara-v1-0-0` | `8b93c61` | ns-3 3.49 `b452c59a4e50` |
+| dsdv | aodv | 20 | -42.69 [-44.46, -40.92] | -341.85 [-484.20, -221.40] | -0.44 [-0.52, -0.36] | PAIRED-MIXED | `2026-12-26-attack-grid-protocol-release-ara-v1-0-0` | `` | ns-3 3.49 `b452c59a4e50` |
+| olsr | aodv | 20 | -37.82 [-39.47, -36.17] | -378.00 [-523.40, -255.10] | -2.71 [-2.78, -2.63] | PAIRED-MIXED | `2026-12-26-attack-grid-protocol-release-ara-v1-0-0` | `` | ns-3 3.49 `b452c59a4e50` |
+
+## fanet-main-blackhole-3
+
+| Protocol | vs | n | dPDR (pp) [95% CI] | d delay99 (ms) [95% CI] | dNRL [95% CI] | Verdict | Run | Commit | Image |
+|---|---|---|---|---|---|---|---|---|---|
+| ara (anchor: written infeasibility verdict) | aodv | 20 | -17.38 [-19.10, -15.66] | -301.00 [-428.20, -193.90] | -2.90 [-2.99, -2.82] | PAIRED-MIXED | `2026-12-26-attack-grid-protocol-release-ara-v1-0-0` | `8b93c61` | ns-3 3.49 `b452c59a4e50` |
+| dsdv | aodv | 20 | -32.80 [-34.01, -31.59] | -255.80 [-383.80, -147.35] | -0.89 [-1.00, -0.79] | PAIRED-MIXED | `2026-12-26-attack-grid-protocol-release-ara-v1-0-0` | `` | ns-3 3.49 `b452c59a4e50` |
+| olsr | aodv | 20 | -28.20 [-29.24, -27.15] | -278.90 [-406.50, -171.60] | -3.36 [-3.47, -3.26] | PAIRED-MIXED | `2026-12-26-attack-grid-protocol-release-ara-v1-0-0` | `` | ns-3 3.49 `b452c59a4e50` |
+
+## fanet-main-blackhole-6
+
+| Protocol | vs | n | dPDR (pp) [95% CI] | d delay99 (ms) [95% CI] | dNRL [95% CI] | Verdict | Run | Commit | Image |
+|---|---|---|---|---|---|---|---|---|---|
+| ara (anchor: written infeasibility verdict) | aodv | 20 | -19.70 [-21.12, -18.27] | -151.30 [-249.75, -82.45] | -3.51 [-3.63, -3.38] | PAIRED-MIXED | `2026-12-26-attack-grid-protocol-release-ara-v1-0-0` | `8b93c61` | ns-3 3.49 `b452c59a4e50` |
+| dsdv | aodv | 20 | -24.52 [-25.63, -23.41] | -114.05 [-212.65, -44.75] | -1.41 [-1.56, -1.27] | PAIRED-MIXED | `2026-12-26-attack-grid-protocol-release-ara-v1-0-0` | `` | ns-3 3.49 `b452c59a4e50` |
+| olsr | aodv | 20 | -20.91 [-21.64, -20.19] | -128.55 [-227.10, -59.50] | -4.03 [-4.16, -3.90] | PAIRED-MIXED | `2026-12-26-attack-grid-protocol-release-ara-v1-0-0` | `` | ns-3 3.49 `b452c59a4e50` |
+
+## fanet-main-blackhole-9
+
+| Protocol | vs | n | dPDR (pp) [95% CI] | d delay99 (ms) [95% CI] | dNRL [95% CI] | Verdict | Run | Commit | Image |
+|---|---|---|---|---|---|---|---|---|---|
+| ara (anchor: written infeasibility verdict) | aodv | 20 | -21.24 [-22.89, -19.59] | -72.60 [-103.65, -53.90] | -4.16 [-4.29, -4.02] | PAIRED-MIXED | `2026-12-26-attack-grid-protocol-release-ara-v1-0-0` | `8b93c61` | ns-3 3.49 `b452c59a4e50` |
+| dsdv | aodv | 20 | -19.01 [-19.91, -18.11] | -39.20 [-71.20, -18.90] | -1.96 [-2.08, -1.84] | PAIRED-MIXED | `2026-12-26-attack-grid-protocol-release-ara-v1-0-0` | `` | ns-3 3.49 `b452c59a4e50` |
+| olsr | aodv | 20 | -16.08 [-16.80, -15.36] | -50.75 [-82.95, -30.95] | -4.76 [-4.93, -4.58] | PAIRED-MIXED | `2026-12-26-attack-grid-protocol-release-ara-v1-0-0` | `` | ns-3 3.49 `b452c59a4e50` |
+
+## fanet-main-grayhole-3
+
+| Protocol | vs | n | dPDR (pp) [95% CI] | d delay99 (ms) [95% CI] | dNRL [95% CI] | Verdict | Run | Commit | Image |
+|---|---|---|---|---|---|---|---|---|---|
+| ara (anchor: written infeasibility verdict) | aodv | 20 | -11.71 [-14.21, -9.20] | -377.35 [-567.55, -231.40] | -2.48 [-2.54, -2.42] | PAIRED-MIXED | `2026-12-26-attack-grid-protocol-release-ara-v1-0-0` | `8b93c61` | ns-3 3.49 `b452c59a4e50` |
+| dsdv | aodv | 20 | -38.01 [-38.75, -37.26] | -330.65 [-521.25, -184.10] | -0.60 [-0.69, -0.51] | PAIRED-MIXED | `2026-12-26-attack-grid-protocol-release-ara-v1-0-0` | `` | ns-3 3.49 `b452c59a4e50` |
+| olsr | aodv | 20 | -33.20 [-34.11, -32.28] | -361.05 [-550.50, -215.05] | -2.97 [-3.05, -2.90] | PAIRED-MIXED | `2026-12-26-attack-grid-protocol-release-ara-v1-0-0` | `` | ns-3 3.49 `b452c59a4e50` |
+
 ## grid-rwp
 
 | Protocol | vs | n | dPDR (pp) [95% CI] | d delay99 (ms) [95% CI] | dNRL [95% CI] | Verdict | Run | Commit | Image |
@@ -30,6 +70,46 @@ leaves the suites.
 | olsr | aodv | 20 | -12.41 [-13.99, -10.84] | -574.00 [-616.35, -529.70] | -28.75 [-29.73, -27.76] | PAIRED-MIXED | `2026-12-24-protocol-release-termite-v0-2-0` | `` | ns-3 3.49 `babcea1d43b5` |
 | termite | aodv | 20 | -39.70 [-41.71, -37.70] | -325.60 [-426.25, -208.95] | -30.76 [-31.75, -29.76] | PAIRED-MIXED | `2026-12-24-protocol-release-termite-v0-2-0` | `d90276d` | ns-3 3.49 `babcea1d43b5` |
 
+## paper-base
+
+| Protocol | vs | n | dPDR (pp) [95% CI] | d delay99 (ms) [95% CI] | dNRL [95% CI] | Verdict | Run | Commit | Image |
+|---|---|---|---|---|---|---|---|---|---|
+| ara (anchor: written infeasibility verdict) | aodv | 20 | -19.18 [-21.32, -17.03] | -371.25 [-385.50, -357.80] | -24.44 [-24.88, -23.99] | PAIRED-MIXED | `2026-12-26-attack-grid-protocol-release-ara-v1-0-0` | `8b93c61` | ns-3 3.49 `b452c59a4e50` |
+| dsdv | aodv | 20 | -17.70 [-18.57, -16.84] | +57.35 [+3.45, +129.45] | -14.08 [-14.48, -13.67] | PAIRED-MIXED | `2026-12-26-attack-grid-protocol-release-ara-v1-0-0` | `` | ns-3 3.49 `b452c59a4e50` |
+| olsr | aodv | 20 | -13.85 [-14.69, -13.00] | -365.00 [-379.90, -350.95] | -25.20 [-25.60, -24.79] | PAIRED-MIXED | `2026-12-26-attack-grid-protocol-release-ara-v1-0-0` | `` | ns-3 3.49 `b452c59a4e50` |
+
+## paper-base-blackhole-10
+
+| Protocol | vs | n | dPDR (pp) [95% CI] | d delay99 (ms) [95% CI] | dNRL [95% CI] | Verdict | Run | Commit | Image |
+|---|---|---|---|---|---|---|---|---|---|
+| ara (anchor: written infeasibility verdict) | aodv | 20 | -27.37 [-28.61, -26.13] | -312.80 [-328.40, -297.60] | -30.89 [-31.50, -30.29] | PAIRED-MIXED | `2026-12-26-attack-grid-protocol-release-ara-v1-0-0` | `8b93c61` | ns-3 3.49 `b452c59a4e50` |
+| dsdv | aodv | 20 | -11.68 [-12.33, -11.03] | -52.55 [-78.45, -28.50] | -18.31 [-18.83, -17.79] | PAIRED-MIXED | `2026-12-26-attack-grid-protocol-release-ara-v1-0-0` | `` | ns-3 3.49 `b452c59a4e50` |
+| olsr | aodv | 20 | -8.12 [-8.71, -7.54] | -307.20 [-322.80, -292.15] | -31.49 [-32.09, -30.88] | PAIRED-MIXED | `2026-12-26-attack-grid-protocol-release-ara-v1-0-0` | `` | ns-3 3.49 `b452c59a4e50` |
+
+## paper-base-blackhole-2
+
+| Protocol | vs | n | dPDR (pp) [95% CI] | d delay99 (ms) [95% CI] | dNRL [95% CI] | Verdict | Run | Commit | Image |
+|---|---|---|---|---|---|---|---|---|---|
+| ara (anchor: written infeasibility verdict) | aodv | 20 | -22.02 [-24.09, -19.94] | -366.95 [-381.20, -352.45] | -25.70 [-26.12, -25.29] | PAIRED-MIXED | `2026-12-26-attack-grid-protocol-release-ara-v1-0-0` | `8b93c61` | ns-3 3.49 `b452c59a4e50` |
+| dsdv | aodv | 20 | -16.11 [-16.96, -15.26] | +21.80 [-18.05, +68.85] | -14.96 [-15.42, -14.49] | PAIRED-MIXED | `2026-12-26-attack-grid-protocol-release-ara-v1-0-0` | `` | ns-3 3.49 `b452c59a4e50` |
+| olsr | aodv | 20 | -12.34 [-13.22, -11.45] | -361.15 [-375.45, -346.45] | -26.51 [-26.93, -26.09] | PAIRED-MIXED | `2026-12-26-attack-grid-protocol-release-ara-v1-0-0` | `` | ns-3 3.49 `b452c59a4e50` |
+
+## paper-base-blackhole-5
+
+| Protocol | vs | n | dPDR (pp) [95% CI] | d delay99 (ms) [95% CI] | dNRL [95% CI] | Verdict | Run | Commit | Image |
+|---|---|---|---|---|---|---|---|---|---|
+| ara (anchor: written infeasibility verdict) | aodv | 20 | -25.18 [-26.97, -23.39] | -342.30 [-355.25, -328.05] | -27.49 [-27.88, -27.09] | PAIRED-MIXED | `2026-12-26-attack-grid-protocol-release-ara-v1-0-0` | `8b93c61` | ns-3 3.49 `b452c59a4e50` |
+| dsdv | aodv | 20 | -14.38 [-15.28, -13.48] | -14.00 [-40.05, +13.10] | -16.12 [-16.43, -15.80] | PAIRED-MIXED | `2026-12-26-attack-grid-protocol-release-ara-v1-0-0` | `` | ns-3 3.49 `b452c59a4e50` |
+| olsr | aodv | 20 | -10.64 [-11.55, -9.74] | -336.60 [-349.80, -322.30] | -28.27 [-28.68, -27.87] | PAIRED-MIXED | `2026-12-26-attack-grid-protocol-release-ara-v1-0-0` | `` | ns-3 3.49 `b452c59a4e50` |
+
+## paper-base-grayhole-5
+
+| Protocol | vs | n | dPDR (pp) [95% CI] | d delay99 (ms) [95% CI] | dNRL [95% CI] | Verdict | Run | Commit | Image |
+|---|---|---|---|---|---|---|---|---|---|
+| ara (anchor: written infeasibility verdict) | aodv | 20 | -18.84 [-20.86, -16.81] | -364.80 [-379.40, -348.75] | -25.99 [-26.32, -25.65] | PAIRED-MIXED | `2026-12-26-attack-grid-protocol-release-ara-v1-0-0` | `8b93c61` | ns-3 3.49 `b452c59a4e50` |
+| dsdv | aodv | 20 | -15.57 [-16.27, -14.87] | +11.55 [-22.15, +48.70] | -15.12 [-15.44, -14.80] | PAIRED-MIXED | `2026-12-26-attack-grid-protocol-release-ara-v1-0-0` | `` | ns-3 3.49 `b452c59a4e50` |
+| olsr | aodv | 20 | -11.76 [-12.66, -10.86] | -358.75 [-373.00, -342.85] | -26.76 [-27.06, -26.45] | PAIRED-MIXED | `2026-12-26-attack-grid-protocol-release-ara-v1-0-0` | `` | ns-3 3.49 `b452c59a4e50` |
+
 ## static-mesh
 
 | Protocol | vs | n | dPDR (pp) [95% CI] | d delay99 (ms) [95% CI] | dNRL [95% CI] | Verdict | Run | Commit | Image |
@@ -38,3 +118,51 @@ leaves the suites.
 | ara (anchor: written infeasibility verdict) | aodv | 20 | +4.75 [+4.07, +5.44] | -228.50 [-260.85, -199.25] | -19.20 [-20.53, -17.87] | PAIRED-IMPROVED | `2026-12-02-global-ara-v0-5-0` | `36c820a` | ns-3 3.48 `2e98649adf99` |
 | olsr | aodv | 20 | +5.26 [+4.58, +5.95] | -228.25 [-260.60, -198.85] | -17.29 [-18.60, -15.98] | PAIRED-IMPROVED | `2026-12-24-protocol-release-termite-v0-2-0` | `` | ns-3 3.49 `babcea1d43b5` |
 | termite | aodv | 20 | -41.20 [-44.80, -37.59] | -218.20 [-250.80, -188.70] | -17.64 [-19.02, -16.26] | PAIRED-MIXED | `2026-12-24-protocol-release-termite-v0-2-0` | `d90276d` | ns-3 3.49 `babcea1d43b5` |
+
+## Loss under attack
+
+Each arm in an attacked family minus the same arm in the control family,
+paired seed by seed, with its 95% interval: a negative dPDR is delivery lost
+to the attackers. An arm's delay and NRL cover the packets it still
+delivered. Every number comes from `verdicts/losses/`.
+
+**Points lost are not a measure of robustness between arms.** Each arm starts
+from its own delivery without attackers, and these differ: an arm that
+delivers less has less to lose. Ranking the arms needs a paired test of the
+difference between two losses, which is not done here. The attackers only drop
+data they are asked to forward; no other attack is measured.
+
+| Family | Control | Protocol | n | dPDR (pp) [95% CI] | d delay99 (ms) [95% CI] | dNRL [95% CI] | Run |
+|---|---|---|---|---|---|---|---|
+| fanet-main-blackhole-3 | fanet-main | aodv | 20 | -13.60 [-15.35, -11.84] | -100.95 [-181.20, -15.60] | +0.78 [+0.68, +0.87] | `2026-12-26-attack-grid-protocol-release-ara-v1-0-0` |
+| fanet-main-blackhole-3 | fanet-main | ara (anchor: written infeasibility verdict) | 20 | -25.84 [-28.65, -23.03] | -11.40 [-13.55, -9.20] | +0.18 [+0.13, +0.23] | `2026-12-26-attack-grid-protocol-release-ara-v1-0-0` |
+| fanet-main-blackhole-3 | fanet-main | dsdv | 20 | -3.71 [-4.18, -3.23] | -14.90 [-24.15, -6.45] | +0.33 [+0.28, +0.38] | `2026-12-26-attack-grid-protocol-release-ara-v1-0-0` |
+| fanet-main-blackhole-3 | fanet-main | olsr | 20 | -3.97 [-4.35, -3.59] | -1.85 [-3.05, -0.65] | +0.12 [+0.11, +0.14] | `2026-12-26-attack-grid-protocol-release-ara-v1-0-0` |
+| fanet-main-blackhole-6 | fanet-main | aodv | 20 | -24.36 [-25.97, -22.75] | -254.45 [-342.95, -172.00] | +1.57 [+1.46, +1.69] | `2026-12-26-attack-grid-protocol-release-ara-v1-0-0` |
+| fanet-main-blackhole-6 | fanet-main | ara (anchor: written infeasibility verdict) | 20 | -38.92 [-41.49, -36.35] | -15.20 [-17.65, -12.85] | +0.37 [+0.30, +0.45] | `2026-12-26-attack-grid-protocol-release-ara-v1-0-0` |
+| fanet-main-blackhole-6 | fanet-main | dsdv | 20 | -6.19 [-6.78, -5.60] | -26.65 [-35.20, -19.00] | +0.61 [+0.54, +0.67] | `2026-12-26-attack-grid-protocol-release-ara-v1-0-0` |
+| fanet-main-blackhole-6 | fanet-main | olsr | 20 | -7.46 [-7.91, -7.00] | -5.00 [-6.85, -3.10] | +0.25 [+0.23, +0.27] | `2026-12-26-attack-grid-protocol-release-ara-v1-0-0` |
+| fanet-main-blackhole-9 | fanet-main | aodv | 20 | -32.44 [-34.48, -30.39] | -334.70 [-482.05, -207.20] | +2.44 [+2.26, +2.62] | `2026-12-26-attack-grid-protocol-release-ara-v1-0-0` |
+| fanet-main-blackhole-9 | fanet-main | ara (anchor: written infeasibility verdict) | 20 | -48.54 [-51.05, -46.03] | -16.75 [-19.55, -14.10] | +0.59 [+0.50, +0.69] | `2026-12-26-attack-grid-protocol-release-ara-v1-0-0` |
+| fanet-main-blackhole-9 | fanet-main | dsdv | 20 | -8.76 [-9.35, -8.16] | -32.05 [-40.35, -24.85] | +0.92 [+0.83, +1.01] | `2026-12-26-attack-grid-protocol-release-ara-v1-0-0` |
+| fanet-main-blackhole-9 | fanet-main | olsr | 20 | -10.70 [-11.19, -10.20] | -7.45 [-8.90, -6.00] | +0.39 [+0.36, +0.42] | `2026-12-26-attack-grid-protocol-release-ara-v1-0-0` |
+| fanet-main-grayhole-3 | fanet-main | aodv | 20 | -6.62 [-8.34, -4.89] | -17.65 [-105.25, +78.10] | +0.33 [+0.27, +0.38] | `2026-12-26-attack-grid-protocol-release-ara-v1-0-0` |
+| fanet-main-grayhole-3 | fanet-main | ara (anchor: written infeasibility verdict) | 20 | -13.19 [-16.06, -10.31] | -4.45 [-6.80, -2.10] | +0.15 [+0.12, +0.18] | `2026-12-26-attack-grid-protocol-release-ara-v1-0-0` |
+| fanet-main-grayhole-3 | fanet-main | dsdv | 20 | -1.93 [-2.35, -1.51] | -6.45 [-14.60, +0.75] | +0.16 [+0.13, +0.20] | `2026-12-26-attack-grid-protocol-release-ara-v1-0-0` |
+| fanet-main-grayhole-3 | fanet-main | olsr | 20 | -1.99 [-2.29, -1.69] | -0.70 [-2.15, +0.75] | +0.06 [+0.05, +0.07] | `2026-12-26-attack-grid-protocol-release-ara-v1-0-0` |
+| paper-base-blackhole-10 | paper-base | aodv | 20 | -16.84 [-17.67, -16.00] | -62.90 [-82.65, -44.80] | +6.76 [+6.14, +7.38] | `2026-12-26-attack-grid-protocol-release-ara-v1-0-0` |
+| paper-base-blackhole-10 | paper-base | ara (anchor: written infeasibility verdict) | 20 | -25.03 [-27.47, -22.59] | -4.45 [-5.25, -3.65] | +0.30 [+0.18, +0.42] | `2026-12-26-attack-grid-protocol-release-ara-v1-0-0` |
+| paper-base-blackhole-10 | paper-base | dsdv | 20 | -10.81 [-11.53, -10.09] | -172.80 [-235.55, -125.05] | +2.53 [+2.30, +2.75] | `2026-12-26-attack-grid-protocol-release-ara-v1-0-0` |
+| paper-base-blackhole-10 | paper-base | olsr | 20 | -11.12 [-11.63, -10.60] | -5.10 [-6.40, -4.00] | +0.47 [+0.44, +0.51] | `2026-12-26-attack-grid-protocol-release-ara-v1-0-0` |
+| paper-base-blackhole-2 | paper-base | aodv | 20 | -4.17 [-4.81, -3.54] | -5.15 [-25.45, +12.30] | +1.42 [+0.99, +1.84] | `2026-12-26-attack-grid-protocol-release-ara-v1-0-0` |
+| paper-base-blackhole-2 | paper-base | ara (anchor: written infeasibility verdict) | 20 | -7.01 [-9.75, -4.28] | -0.85 [-1.40, -0.35] | +0.15 [+0.06, +0.24] | `2026-12-26-attack-grid-protocol-release-ara-v1-0-0` |
+| paper-base-blackhole-2 | paper-base | dsdv | 20 | -2.58 [-3.05, -2.11] | -40.70 [-79.25, +1.35] | +0.53 [+0.44, +0.63] | `2026-12-26-attack-grid-protocol-release-ara-v1-0-0` |
+| paper-base-blackhole-2 | paper-base | olsr | 20 | -2.67 [-2.94, -2.39] | -1.30 [-2.30, -0.40] | +0.10 [+0.09, +0.11] | `2026-12-26-attack-grid-protocol-release-ara-v1-0-0` |
+| paper-base-blackhole-5 | paper-base | aodv | 20 | -9.10 [-9.97, -8.23] | -31.35 [-49.40, -14.85] | +3.31 [+2.84, +3.78] | `2026-12-26-attack-grid-protocol-release-ara-v1-0-0` |
+| paper-base-blackhole-5 | paper-base | ara (anchor: written infeasibility verdict) | 20 | -15.11 [-17.70, -12.51] | -2.40 [-3.05, -1.75] | +0.26 [+0.14, +0.38] | `2026-12-26-attack-grid-protocol-release-ara-v1-0-0` |
+| paper-base-blackhole-5 | paper-base | dsdv | 20 | -5.78 [-6.36, -5.19] | -102.70 [-155.95, -59.55] | +1.27 [+1.12, +1.41] | `2026-12-26-attack-grid-protocol-release-ara-v1-0-0` |
+| paper-base-blackhole-5 | paper-base | olsr | 20 | -5.90 [-6.28, -5.52] | -2.95 [-4.25, -1.85] | +0.23 [+0.21, +0.25] | `2026-12-26-attack-grid-protocol-release-ara-v1-0-0` |
+| paper-base-grayhole-5 | paper-base | aodv | 20 | -5.20 [-6.05, -4.34] | -7.60 [-22.30, +7.45] | +1.68 [+1.28, +2.07] | `2026-12-26-attack-grid-protocol-release-ara-v1-0-0` |
+| paper-base-grayhole-5 | paper-base | ara (anchor: written infeasibility verdict) | 20 | -4.86 [-7.48, -2.23] | -1.15 [-1.70, -0.55] | +0.13 [+0.04, +0.22] | `2026-12-26-attack-grid-protocol-release-ara-v1-0-0` |
+| paper-base-grayhole-5 | paper-base | dsdv | 20 | -3.06 [-3.49, -2.63] | -53.40 [-120.60, -2.20] | +0.64 [+0.53, +0.74] | `2026-12-26-attack-grid-protocol-release-ara-v1-0-0` |
+| paper-base-grayhole-5 | paper-base | olsr | 20 | -3.11 [-3.39, -2.83] | -1.35 [-2.50, -0.30] | +0.12 [+0.10, +0.13] | `2026-12-26-attack-grid-protocol-release-ara-v1-0-0` |

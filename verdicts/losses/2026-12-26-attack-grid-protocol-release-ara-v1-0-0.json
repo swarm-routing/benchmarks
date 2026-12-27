@@ -1,0 +1,884 @@
+{
+  "schema_version": 1,
+  "run": "2026-12-26-attack-grid-protocol-release-ara-v1-0-0",
+  "reader": {
+    "repo": "swarm-routing/sim-tools",
+    "tag": "v1.3.0",
+    "commit": "c0b32385ade735dc4a8cb1bf802e104c4e385713",
+    "function": "ns3_tool.bench_parse.paired_stats"
+  },
+  "losses": [
+    {
+      "scenario": "paper-base-blackhole-2",
+      "control": "paper-base",
+      "arm": "ara",
+      "label": "anchor: written infeasibility verdict",
+      "n": 20,
+      "metrics": {
+        "pdr": {
+          "delta": -7.015,
+          "ci95_lo": -9.74542786404,
+          "ci95_hi": -4.28457213596,
+          "p": 0.000164031982422
+        },
+        "delay99": {
+          "delta": -0.85,
+          "ci95_lo": -1.4,
+          "ci95_hi": -0.35,
+          "p": 0.00957836633893
+        },
+        "nrl": {
+          "delta": 0.1475,
+          "ci95_lo": 0.0599583416614,
+          "ci95_hi": 0.235041658339,
+          "p": 0.00205921575018
+        }
+      },
+      "verdict": "PAIRED-MIXED"
+    },
+    {
+      "scenario": "paper-base-blackhole-2",
+      "control": "paper-base",
+      "arm": "aodv",
+      "n": 20,
+      "metrics": {
+        "pdr": {
+          "delta": -4.175,
+          "ci95_lo": -4.80580786102,
+          "ci95_hi": -3.54419213898,
+          "p": 9.48881743255e-05
+        },
+        "delay99": {
+          "delta": -5.15,
+          "ci95_lo": -25.45,
+          "ci95_hi": 12.3,
+          "p": 0.910817248833
+        },
+        "nrl": {
+          "delta": 1.415,
+          "ci95_lo": 0.993563406317,
+          "ci95_hi": 1.83643659368,
+          "p": 1.90734863281e-05
+        }
+      },
+      "verdict": "PAIRED-WORSE"
+    },
+    {
+      "scenario": "paper-base-blackhole-2",
+      "control": "paper-base",
+      "arm": "olsr",
+      "n": 20,
+      "metrics": {
+        "pdr": {
+          "delta": -2.665,
+          "ci95_lo": -2.93927380216,
+          "ci95_hi": -2.39072619784,
+          "p": 9.47547472055e-05
+        },
+        "delay99": {
+          "delta": -1.3,
+          "ci95_lo": -2.3,
+          "ci95_hi": -0.4,
+          "p": 0.0262493840016
+        },
+        "nrl": {
+          "delta": 0.1,
+          "ci95_lo": 0.0860834344073,
+          "ci95_hi": 0.113916565593,
+          "p": 9.44883198891e-05
+        }
+      },
+      "verdict": "PAIRED-MIXED"
+    },
+    {
+      "scenario": "paper-base-blackhole-2",
+      "control": "paper-base",
+      "arm": "dsdv",
+      "n": 20,
+      "metrics": {
+        "pdr": {
+          "delta": -2.58,
+          "ci95_lo": -3.04840297475,
+          "ci95_hi": -2.11159702525,
+          "p": 9.43553195003e-05
+        },
+        "delay99": {
+          "delta": -40.7,
+          "ci95_lo": -79.25,
+          "ci95_hi": 1.35,
+          "p": 0.0289306640625
+        },
+        "nrl": {
+          "delta": 0.5345,
+          "ci95_lo": 0.440180764226,
+          "ci95_hi": 0.628819235774,
+          "p": 9.52893106866e-05
+        }
+      },
+      "verdict": "PAIRED-WORSE"
+    },
+    {
+      "scenario": "paper-base-blackhole-5",
+      "control": "paper-base",
+      "arm": "ara",
+      "label": "anchor: written infeasibility verdict",
+      "n": 20,
+      "metrics": {
+        "pdr": {
+          "delta": -15.105,
+          "ci95_lo": -17.6988126645,
+          "ci95_hi": -12.5111873355,
+          "p": 1.90734863281e-06
+        },
+        "delay99": {
+          "delta": -2.4,
+          "ci95_lo": -3.05,
+          "ci95_hi": -1.75,
+          "p": 0.000289293952614
+        },
+        "nrl": {
+          "delta": 0.2575,
+          "ci95_lo": 0.139434772103,
+          "ci95_hi": 0.375565227897,
+          "p": 0.000515551834996
+        }
+      },
+      "verdict": "PAIRED-MIXED"
+    },
+    {
+      "scenario": "paper-base-blackhole-5",
+      "control": "paper-base",
+      "arm": "aodv",
+      "n": 20,
+      "metrics": {
+        "pdr": {
+          "delta": -9.1,
+          "ci95_lo": -9.97358752732,
+          "ci95_hi": -8.22641247268,
+          "p": 9.51554559698e-05
+        },
+        "delay99": {
+          "delta": -31.35,
+          "ci95_lo": -49.4,
+          "ci95_hi": -14.85,
+          "p": 0.00299291733816
+        },
+        "nrl": {
+          "delta": 3.3065,
+          "ci95_lo": 2.83711292871,
+          "ci95_hi": 3.77588707129,
+          "p": 1.90734863281e-06
+        }
+      },
+      "verdict": "PAIRED-MIXED"
+    },
+    {
+      "scenario": "paper-base-blackhole-5",
+      "control": "paper-base",
+      "arm": "olsr",
+      "n": 20,
+      "metrics": {
+        "pdr": {
+          "delta": -5.9,
+          "ci95_lo": -6.27563680583,
+          "ci95_hi": -5.52436319417,
+          "p": 9.55574483908e-05
+        },
+        "delay99": {
+          "delta": -2.95,
+          "ci95_lo": -4.25,
+          "ci95_hi": -1.85,
+          "p": 0.000291607822697
+        },
+        "nrl": {
+          "delta": 0.2305,
+          "ci95_lo": 0.210558606443,
+          "ci95_hi": 0.250441393557,
+          "p": 9.47547472055e-05
+        }
+      },
+      "verdict": "PAIRED-MIXED"
+    },
+    {
+      "scenario": "paper-base-blackhole-5",
+      "control": "paper-base",
+      "arm": "dsdv",
+      "n": 20,
+      "metrics": {
+        "pdr": {
+          "delta": -5.775,
+          "ci95_lo": -6.35536198359,
+          "ci95_hi": -5.19463801641,
+          "p": 9.54233081282e-05
+        },
+        "delay99": {
+          "delta": -102.7,
+          "ci95_lo": -155.95,
+          "ci95_hi": -59.55,
+          "p": 0.000363051623256
+        },
+        "nrl": {
+          "delta": 1.2655,
+          "ci95_lo": 1.11723425641,
+          "ci95_hi": 1.41376574359,
+          "p": 9.55574483908e-05
+        }
+      },
+      "verdict": "PAIRED-MIXED"
+    },
+    {
+      "scenario": "paper-base-blackhole-10",
+      "control": "paper-base",
+      "arm": "ara",
+      "label": "anchor: written infeasibility verdict",
+      "n": 20,
+      "metrics": {
+        "pdr": {
+          "delta": -25.03,
+          "ci95_lo": -27.4713134376,
+          "ci95_hi": -22.5886865624,
+          "p": 1.90734863281e-06
+        },
+        "delay99": {
+          "delta": -4.45,
+          "ci95_lo": -5.25,
+          "ci95_hi": -3.65,
+          "p": 8.87694120856e-05
+        },
+        "nrl": {
+          "delta": 0.304,
+          "ci95_lo": 0.18357086716,
+          "ci95_hi": 0.42442913284,
+          "p": 0.000634929926799
+        }
+      },
+      "verdict": "PAIRED-MIXED"
+    },
+    {
+      "scenario": "paper-base-blackhole-10",
+      "control": "paper-base",
+      "arm": "aodv",
+      "n": 20,
+      "metrics": {
+        "pdr": {
+          "delta": -16.835,
+          "ci95_lo": -17.6661573758,
+          "ci95_hi": -16.0038426242,
+          "p": 9.54233081282e-05
+        },
+        "delay99": {
+          "delta": -62.9,
+          "ci95_lo": -82.65,
+          "ci95_hi": -44.8,
+          "p": 0.000167870484697
+        },
+        "nrl": {
+          "delta": 6.7615,
+          "ci95_lo": 6.14062463568,
+          "ci95_hi": 7.38237536432,
+          "p": 1.90734863281e-06
+        }
+      },
+      "verdict": "PAIRED-MIXED"
+    },
+    {
+      "scenario": "paper-base-blackhole-10",
+      "control": "paper-base",
+      "arm": "olsr",
+      "n": 20,
+      "metrics": {
+        "pdr": {
+          "delta": -11.115,
+          "ci95_lo": -11.6281895021,
+          "ci95_hi": -10.6018104979,
+          "p": 9.55574483908e-05
+        },
+        "delay99": {
+          "delta": -5.1,
+          "ci95_lo": -6.4,
+          "ci95_hi": -4.0,
+          "p": 0.000134544987424
+        },
+        "nrl": {
+          "delta": 0.4715,
+          "ci95_lo": 0.436798995491,
+          "ci95_hi": 0.506201004509,
+          "p": 9.52893106866e-05
+        }
+      },
+      "verdict": "PAIRED-MIXED"
+    },
+    {
+      "scenario": "paper-base-blackhole-10",
+      "control": "paper-base",
+      "arm": "dsdv",
+      "n": 20,
+      "metrics": {
+        "pdr": {
+          "delta": -10.81,
+          "ci95_lo": -11.5345434028,
+          "ci95_hi": -10.0854565972,
+          "p": 9.55574483908e-05
+        },
+        "delay99": {
+          "delta": -172.8,
+          "ci95_lo": -235.55,
+          "ci95_hi": -125.05,
+          "p": 9.55574483908e-05
+        },
+        "nrl": {
+          "delta": 2.526,
+          "ci95_lo": 2.2984119233,
+          "ci95_hi": 2.7535880767,
+          "p": 9.55574483908e-05
+        }
+      },
+      "verdict": "PAIRED-MIXED"
+    },
+    {
+      "scenario": "paper-base-grayhole-5",
+      "control": "paper-base",
+      "arm": "ara",
+      "label": "anchor: written infeasibility verdict",
+      "n": 20,
+      "metrics": {
+        "pdr": {
+          "delta": -4.855,
+          "ci95_lo": -7.47798190062,
+          "ci95_hi": -2.23201809938,
+          "p": 0.00101661682129
+        },
+        "delay99": {
+          "delta": -1.15,
+          "ci95_lo": -1.7,
+          "ci95_hi": -0.55,
+          "p": 0.00321947516774
+        },
+        "nrl": {
+          "delta": 0.1305,
+          "ci95_lo": 0.0415008571204,
+          "ci95_hi": 0.21949914288,
+          "p": 0.0104064941406
+        }
+      },
+      "verdict": "PAIRED-MIXED"
+    },
+    {
+      "scenario": "paper-base-grayhole-5",
+      "control": "paper-base",
+      "arm": "aodv",
+      "n": 20,
+      "metrics": {
+        "pdr": {
+          "delta": -5.195,
+          "ci95_lo": -6.05374438052,
+          "ci95_hi": -4.33625561948,
+          "p": 9.46214624255e-05
+        },
+        "delay99": {
+          "delta": -7.6,
+          "ci95_lo": -22.3,
+          "ci95_hi": 7.45,
+          "p": 0.380231070305
+        },
+        "nrl": {
+          "delta": 1.6785,
+          "ci95_lo": 1.28272087693,
+          "ci95_hi": 2.07427912307,
+          "p": 3.81469726562e-06
+        }
+      },
+      "verdict": "PAIRED-WORSE"
+    },
+    {
+      "scenario": "paper-base-grayhole-5",
+      "control": "paper-base",
+      "arm": "olsr",
+      "n": 20,
+      "metrics": {
+        "pdr": {
+          "delta": -3.11,
+          "ci95_lo": -3.39403012119,
+          "ci95_hi": -2.82596987881,
+          "p": 9.43553195003e-05
+        },
+        "delay99": {
+          "delta": -1.35,
+          "ci95_lo": -2.5,
+          "ci95_hi": -0.3,
+          "p": 0.0270843549777
+        },
+        "nrl": {
+          "delta": 0.117,
+          "ci95_lo": 0.104377904797,
+          "ci95_hi": 0.129622095203,
+          "p": 9.40897447808e-05
+        }
+      },
+      "verdict": "PAIRED-MIXED"
+    },
+    {
+      "scenario": "paper-base-grayhole-5",
+      "control": "paper-base",
+      "arm": "dsdv",
+      "n": 20,
+      "metrics": {
+        "pdr": {
+          "delta": -3.06,
+          "ci95_lo": -3.48985016414,
+          "ci95_hi": -2.63014983586,
+          "p": 9.48881743255e-05
+        },
+        "delay99": {
+          "delta": -53.4,
+          "ci95_lo": -120.6,
+          "ci95_hi": -2.2,
+          "p": 0.0896949768066
+        },
+        "nrl": {
+          "delta": 0.6355,
+          "ci95_lo": 0.532175050961,
+          "ci95_hi": 0.738824949039,
+          "p": 9.54233081282e-05
+        }
+      },
+      "verdict": "PAIRED-MIXED"
+    },
+    {
+      "scenario": "fanet-main-blackhole-3",
+      "control": "fanet-main",
+      "arm": "ara",
+      "label": "anchor: written infeasibility verdict",
+      "n": 20,
+      "metrics": {
+        "pdr": {
+          "delta": -25.84,
+          "ci95_lo": -28.6472904686,
+          "ci95_hi": -23.0327095314,
+          "p": 1.90734863281e-06
+        },
+        "delay99": {
+          "delta": -11.4,
+          "ci95_lo": -13.55,
+          "ci95_hi": -9.2,
+          "p": 9.40897447808e-05
+        },
+        "nrl": {
+          "delta": 0.183,
+          "ci95_lo": 0.13218161882,
+          "ci95_hi": 0.23381838118,
+          "p": 0.000142354354728
+        }
+      },
+      "verdict": "PAIRED-MIXED"
+    },
+    {
+      "scenario": "fanet-main-blackhole-3",
+      "control": "fanet-main",
+      "arm": "aodv",
+      "n": 20,
+      "metrics": {
+        "pdr": {
+          "delta": -13.595,
+          "ci95_lo": -15.346029039,
+          "ci95_hi": -11.843970961,
+          "p": 1.90734863281e-06
+        },
+        "delay99": {
+          "delta": -100.95,
+          "ci95_lo": -181.2,
+          "ci95_hi": -15.6,
+          "p": 0.0295753479004
+        },
+        "nrl": {
+          "delta": 0.779,
+          "ci95_lo": 0.684127188657,
+          "ci95_hi": 0.873872811343,
+          "p": 9.55574483908e-05
+        }
+      },
+      "verdict": "PAIRED-MIXED"
+    },
+    {
+      "scenario": "fanet-main-blackhole-3",
+      "control": "fanet-main",
+      "arm": "olsr",
+      "n": 20,
+      "metrics": {
+        "pdr": {
+          "delta": -3.97,
+          "ci95_lo": -4.34750421029,
+          "ci95_hi": -3.59249578971,
+          "p": 9.52893106866e-05
+        },
+        "delay99": {
+          "delta": -1.85,
+          "ci95_lo": -3.05,
+          "ci95_hi": -0.65,
+          "p": 0.0139480286812
+        },
+        "nrl": {
+          "delta": 0.124,
+          "ci95_lo": 0.107688446223,
+          "ci95_hi": 0.140311553777,
+          "p": 9.47547472055e-05
+        }
+      },
+      "verdict": "PAIRED-MIXED"
+    },
+    {
+      "scenario": "fanet-main-blackhole-3",
+      "control": "fanet-main",
+      "arm": "dsdv",
+      "n": 20,
+      "metrics": {
+        "pdr": {
+          "delta": -3.705,
+          "ci95_lo": -4.18239214931,
+          "ci95_hi": -3.22760785069,
+          "p": 9.54233081282e-05
+        },
+        "delay99": {
+          "delta": -14.9,
+          "ci95_lo": -24.15,
+          "ci95_hi": -6.45,
+          "p": 0.00355692119306
+        },
+        "nrl": {
+          "delta": 0.327,
+          "ci95_lo": 0.278908918586,
+          "ci95_hi": 0.375091081414,
+          "p": 9.52893106866e-05
+        }
+      },
+      "verdict": "PAIRED-MIXED"
+    },
+    {
+      "scenario": "fanet-main-blackhole-6",
+      "control": "fanet-main",
+      "arm": "ara",
+      "label": "anchor: written infeasibility verdict",
+      "n": 20,
+      "metrics": {
+        "pdr": {
+          "delta": -38.92,
+          "ci95_lo": -41.4916794053,
+          "ci95_hi": -36.3483205947,
+          "p": 1.90734863281e-06
+        },
+        "delay99": {
+          "delta": -15.2,
+          "ci95_lo": -17.65,
+          "ci95_hi": -12.85,
+          "p": 9.23773060237e-05
+        },
+        "nrl": {
+          "delta": 0.373,
+          "ci95_lo": 0.295395424535,
+          "ci95_hi": 0.450604575465,
+          "p": 9.52893106866e-05
+        }
+      },
+      "verdict": "PAIRED-MIXED"
+    },
+    {
+      "scenario": "fanet-main-blackhole-6",
+      "control": "fanet-main",
+      "arm": "aodv",
+      "n": 20,
+      "metrics": {
+        "pdr": {
+          "delta": -24.36,
+          "ci95_lo": -25.9707728687,
+          "ci95_hi": -22.7492271313,
+          "p": 9.54233081282e-05
+        },
+        "delay99": {
+          "delta": -254.45,
+          "ci95_lo": -342.95,
+          "ci95_hi": -172.0,
+          "p": 0.000129750334354
+        },
+        "nrl": {
+          "delta": 1.575,
+          "ci95_lo": 1.46291928173,
+          "ci95_hi": 1.68708071827,
+          "p": 9.55574483908e-05
+        }
+      },
+      "verdict": "PAIRED-MIXED"
+    },
+    {
+      "scenario": "fanet-main-blackhole-6",
+      "control": "fanet-main",
+      "arm": "olsr",
+      "n": 20,
+      "metrics": {
+        "pdr": {
+          "delta": -7.455,
+          "ci95_lo": -7.90734572661,
+          "ci95_hi": -7.00265427339,
+          "p": 9.52893106866e-05
+        },
+        "delay99": {
+          "delta": -5.0,
+          "ci95_lo": -6.85,
+          "ci95_hi": -3.1,
+          "p": 0.000619788208899
+        },
+        "nrl": {
+          "delta": 0.2495,
+          "ci95_lo": 0.229328693747,
+          "ci95_hi": 0.269671306253,
+          "p": 9.48881743255e-05
+        }
+      },
+      "verdict": "PAIRED-MIXED"
+    },
+    {
+      "scenario": "fanet-main-blackhole-6",
+      "control": "fanet-main",
+      "arm": "dsdv",
+      "n": 20,
+      "metrics": {
+        "pdr": {
+          "delta": -6.19,
+          "ci95_lo": -6.77786656139,
+          "ci95_hi": -5.60213343861,
+          "p": 9.52893106866e-05
+        },
+        "delay99": {
+          "delta": -26.65,
+          "ci95_lo": -35.2,
+          "ci95_hi": -19.0,
+          "p": 0.000119929491318
+        },
+        "nrl": {
+          "delta": 0.6055,
+          "ci95_lo": 0.537773026173,
+          "ci95_hi": 0.673226973827,
+          "p": 9.55574483908e-05
+        }
+      },
+      "verdict": "PAIRED-MIXED"
+    },
+    {
+      "scenario": "fanet-main-blackhole-9",
+      "control": "fanet-main",
+      "arm": "ara",
+      "label": "anchor: written infeasibility verdict",
+      "n": 20,
+      "metrics": {
+        "pdr": {
+          "delta": -48.54,
+          "ci95_lo": -51.0451382711,
+          "ci95_hi": -46.0348617289,
+          "p": 9.55574483908e-05
+        },
+        "delay99": {
+          "delta": -16.75,
+          "ci95_lo": -19.55,
+          "ci95_hi": -14.1,
+          "p": 9.48881743255e-05
+        },
+        "nrl": {
+          "delta": 0.5925,
+          "ci95_lo": 0.498580057908,
+          "ci95_hi": 0.686419942092,
+          "p": 9.52893106866e-05
+        }
+      },
+      "verdict": "PAIRED-MIXED"
+    },
+    {
+      "scenario": "fanet-main-blackhole-9",
+      "control": "fanet-main",
+      "arm": "aodv",
+      "n": 20,
+      "metrics": {
+        "pdr": {
+          "delta": -32.435,
+          "ci95_lo": -34.481451526,
+          "ci95_hi": -30.388548474,
+          "p": 1.90734863281e-06
+        },
+        "delay99": {
+          "delta": -334.7,
+          "ci95_lo": -482.05,
+          "ci95_hi": -207.2,
+          "p": 1.33514404297e-05
+        },
+        "nrl": {
+          "delta": 2.44,
+          "ci95_lo": 2.26010065678,
+          "ci95_hi": 2.61989934322,
+          "p": 9.55574483908e-05
+        }
+      },
+      "verdict": "PAIRED-MIXED"
+    },
+    {
+      "scenario": "fanet-main-blackhole-9",
+      "control": "fanet-main",
+      "arm": "olsr",
+      "n": 20,
+      "metrics": {
+        "pdr": {
+          "delta": -10.695,
+          "ci95_lo": -11.1899391268,
+          "ci95_hi": -10.2000608732,
+          "p": 9.50217438815e-05
+        },
+        "delay99": {
+          "delta": -7.45,
+          "ci95_lo": -8.9,
+          "ci95_hi": -6.0,
+          "p": 9.09468884752e-05
+        },
+        "nrl": {
+          "delta": 0.391,
+          "ci95_lo": 0.361404405066,
+          "ci95_hi": 0.420595594934,
+          "p": 9.52893106866e-05
+        }
+      },
+      "verdict": "PAIRED-MIXED"
+    },
+    {
+      "scenario": "fanet-main-blackhole-9",
+      "control": "fanet-main",
+      "arm": "dsdv",
+      "n": 20,
+      "metrics": {
+        "pdr": {
+          "delta": -8.755,
+          "ci95_lo": -9.35424300059,
+          "ci95_hi": -8.15575699941,
+          "p": 9.52893106866e-05
+        },
+        "delay99": {
+          "delta": -32.05,
+          "ci95_lo": -40.35,
+          "ci95_hi": -24.85,
+          "p": 9.54233081282e-05
+        },
+        "nrl": {
+          "delta": 0.9225,
+          "ci95_lo": 0.832773284132,
+          "ci95_hi": 1.01222671587,
+          "p": 9.52893106866e-05
+        }
+      },
+      "verdict": "PAIRED-MIXED"
+    },
+    {
+      "scenario": "fanet-main-grayhole-3",
+      "control": "fanet-main",
+      "arm": "ara",
+      "label": "anchor: written infeasibility verdict",
+      "n": 20,
+      "metrics": {
+        "pdr": {
+          "delta": -13.185,
+          "ci95_lo": -16.0610878843,
+          "ci95_hi": -10.3089121157,
+          "p": 1.90734863281e-06
+        },
+        "delay99": {
+          "delta": -4.45,
+          "ci95_lo": -6.8,
+          "ci95_hi": -2.1,
+          "p": 0.00373302714244
+        },
+        "nrl": {
+          "delta": 0.151,
+          "ci95_lo": 0.118437020737,
+          "ci95_hi": 0.183562979263,
+          "p": 9.54233081282e-05
+        }
+      },
+      "verdict": "PAIRED-MIXED"
+    },
+    {
+      "scenario": "fanet-main-grayhole-3",
+      "control": "fanet-main",
+      "arm": "aodv",
+      "n": 20,
+      "metrics": {
+        "pdr": {
+          "delta": -6.615,
+          "ci95_lo": -8.33727288723,
+          "ci95_hi": -4.89272711277,
+          "p": 7.62939453125e-06
+        },
+        "delay99": {
+          "delta": -17.65,
+          "ci95_lo": -105.25,
+          "ci95_hi": 78.1,
+          "p": 0.595819473267
+        },
+        "nrl": {
+          "delta": 0.3255,
+          "ci95_lo": 0.266878790356,
+          "ci95_hi": 0.384121209644,
+          "p": 9.55574483908e-05
+        }
+      },
+      "verdict": "PAIRED-WORSE"
+    },
+    {
+      "scenario": "fanet-main-grayhole-3",
+      "control": "fanet-main",
+      "arm": "olsr",
+      "n": 20,
+      "metrics": {
+        "pdr": {
+          "delta": -1.99,
+          "ci95_lo": -2.28789717407,
+          "ci95_hi": -1.69210282593,
+          "p": 9.46214624255e-05
+        },
+        "delay99": {
+          "delta": -0.7,
+          "ci95_lo": -2.15,
+          "ci95_hi": 0.75,
+          "p": 0.282995787959
+        },
+        "nrl": {
+          "delta": 0.059,
+          "ci95_lo": 0.0501591855251,
+          "ci95_hi": 0.0678408144749,
+          "p": 9.39571702577e-05
+        }
+      },
+      "verdict": "PAIRED-WORSE"
+    },
+    {
+      "scenario": "fanet-main-grayhole-3",
+      "control": "fanet-main",
+      "arm": "dsdv",
+      "n": 20,
+      "metrics": {
+        "pdr": {
+          "delta": -1.93,
+          "ci95_lo": -2.35328305435,
+          "ci95_hi": -1.50671694565,
+          "p": 9.52893106866e-05
+        },
+        "delay99": {
+          "delta": -6.45,
+          "ci95_lo": -14.6,
+          "ci95_hi": 0.75,
+          "p": 0.125627684734
+        },
+        "nrl": {
+          "delta": 0.164,
+          "ci95_lo": 0.126980390932,
+          "ci95_hi": 0.201019609068,
+          "p": 9.52893106866e-05
+        }
+      },
+      "verdict": "PAIRED-WORSE"
+    }
+  ]
+}

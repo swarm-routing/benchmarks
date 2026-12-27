@@ -4,6 +4,7 @@
 """Import AntHocNet's committed cells into legacy/anthocnet/, one family at a time.
 
   import_anthocnet.py --src AHN --tag vX.Y.Z --family F --ns3-tools PYDIR [--offline]
+                      [--supersedes FILE]
   import_anthocnet.py index [DEST]        regenerate DEST/INDEX.md (default legacy/anthocnet)
   import_anthocnet.py --self-test         every branch, on a fixture AntHocNet repository
 
@@ -23,6 +24,9 @@ What one import does (ADR-0003, #7):
     garbled-marker defect (then the manifest's notes say so), or an sd-check
     defect and its '# stddev' check is what rejected it; it also refuses a cell
     whose sd-check defect bench_parse does not confirm;
+  - with --supersedes FILE, a JSON object {cell: [entry, ...]}, gives each named
+    cell its manifest's `supersedes`; every cell named must be one this import
+    adds, since a merged manifest is never edited;
   - writes nothing unless every cell passes; a cell already imported with the
     same bytes is skipped, one with other bytes is refused (golden rule 10);
   - writes the cells, their manifests and the generated INDEX.md, then checks
@@ -151,6 +155,7 @@ def import_family(
     images_ref=IMAGES_REF,
     fix=vr.FIX_459,
     offline=False,
+    supersedes=None,
     out=print,
 ):
     if not RELEASE_TAG.match(tag):
@@ -204,6 +209,33 @@ def import_family(
                     problems.append(f"{cell}: bench_parse rejects it (exit {rc}: {why[0]})")
                     continue
             planned.append((m, data))
+    supersedes = supersedes or {}
+    for cell in sorted(set(supersedes) - {m["cell"] for m, _data in planned}):
+        problems.append(
+            f"--supersedes names {cell}, which this import does not add"
+            + (
+                ": it is here already. If it is not merged yet, remove its directory and import"
+                " again; a merged cell stays as it is (golden rule 10)"
+                if os.path.isfile(os.path.join(dest, cell, vr.MANIFEST))
+                else ""
+            )
+        )
+    schema = vr.load_json(vr.LEGACY_SCHEMA_PATH)
+    here = {m["cell"] for m, _data in planned}
+    for m, _data in planned:
+        if m["cell"] not in supersedes:
+            continue
+        m["supersedes"] = supersedes[m["cell"]]
+        errs = vr.schema_errors(m, schema, schema)
+        problems += [f"{m['cell']}: {e}" for e in errs]
+        for t in [] if errs else [e["target"] for e in m["supersedes"]]:
+            old = t.rpartition("/")[2]
+            if t.startswith("legacy/") and not (
+                t == f"legacy/{os.path.basename(os.path.abspath(dest))}/{old}"
+                and old != m["cell"]
+                and (old in here or os.path.isfile(os.path.join(dest, old, vr.MANIFEST)))
+            ):
+                problems.append(f"{m['cell']}: it cannot supersede {t}, no other cell here")
     if problems:
         raise Refused("nothing written:\n  - " + "\n  - ".join(problems))
     for m, data in planned:
@@ -347,7 +379,25 @@ def self_test():
             err and err.count("bench_parse does not report it") == 2,
             err,
         )
-        n, err = run(src, "v0.2.0", "fam", pydir, **kw)
+        entry = {
+            "target": "legacy/anthocnet/fam-pre",
+            "scope": "OLSR's\npdr\r(all seeds)",
+            "issue": vr.ISSUE_460,
+        }
+        for what, sup, needle in (
+            ("a cell it does not add", {"fam-no": [entry]}, "names fam-no, which this import"),
+            (
+                "a missing target",
+                {"fam-ok": [{**entry, "target": "legacy/anthocnet/x"}]},
+                "no other",
+            ),
+            ("the cell itself", {"fam-pre": [entry]}, "no other cell"),
+            ("an entry without a scope", {"fam-ok": [{**entry, "scope": ""}]}, "fam-ok: "),
+        ):
+            n, err = run(src, "v0.2.0", "fam", pydir, **kw, supersedes=sup)
+            expect(f"supersedes: {what} is refused", err and needle in err, err)
+            expect(f"supersedes: {what} writes nothing", not os.path.exists(dest))
+        n, err = run(src, "v0.2.0", "fam", pydir, **kw, supersedes={"fam-ok": [entry]})
         expect("v0.2.0 imports ten cells", n == 10, f"{n} {err}")
 
         def manifest(cell):
@@ -406,8 +456,21 @@ def self_test():
             with open(os.path.join(dest, vr.LEGACY_INDEX), encoding="utf-8") as f:
                 index = f.read()
             expect("index lists every cell", index.count("| [`fam-") == 10)
+            expect("supersedes is recorded", ok["supersedes"] == [entry])
+            expect("only where it was named", "supersedes" not in pre)
+            expect(
+                "the index names the newer cell and its scope, in one row",
+                [ln.split("|")[1].split("`")[1] for ln in index.split("\n") if "OLSR's pdr" in ln]
+                == ["fam-pre"]
+                and "`legacy/anthocnet/fam-ok` (OLSR's pdr (all seeds))" in index,
+                index,
+            )
         n, err = run(src, "v0.2.0", "fam", pydir, **kw)
         expect("re-import is idempotent", n == 0 and err is None, err)
+        n, err = run(src, "v0.2.0", "fam", pydir, **kw, supersedes={"fam-ok": [entry]})
+        expect(
+            "supersedes: a cell here already names the retry", err and "import again" in err, err
+        )
         n, err = run(src, "v0.3.0", "fam", pydir, **kw)
         expect("a changed published cell is refused", err and "other bytes" in err, err)
         with open(os.path.join(src, "docker", "README.md"), "w", encoding="utf-8") as f:
@@ -461,6 +524,7 @@ def main(argv=None):
         help="the AntHocNet commit whose docker/README.md lists the images of record",
     )
     p.add_argument("--offline", action="store_true", help="never ask GitHub (ancestry unresolved)")
+    p.add_argument("--supersedes", help="a JSON file, {cell: [entry, ...]}: what the cells replace")
     args = p.parse_args(argv)
     if args.self_test:
         return self_test()
@@ -473,6 +537,13 @@ def main(argv=None):
     if missing:
         p.error("an import needs " + ", ".join("--" + o.replace("_", "-") for o in missing))
     try:
+        sup = vr.load_json(args.supersedes) if args.supersedes else {}
+        if not isinstance(sup, dict):
+            raise ValueError("not a JSON object")
+    except (OSError, ValueError) as e:
+        print(f"REFUSED --supersedes {args.supersedes}: {e}")
+        return 1
+    try:
         import_family(
             args.src,
             args.tag,
@@ -481,6 +552,7 @@ def main(argv=None):
             dest=args.dest,
             images_ref=args.images_ref,
             offline=args.offline,
+            supersedes=sup,
         )
     except Refused as e:
         print(f"REFUSED {e}")
