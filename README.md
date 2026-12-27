@@ -510,6 +510,17 @@ gets a row here.
 | Legacy cells | Affected | Not affected | Issue |
 |---|---|---|---|
 | `leo-walker16-opspf-v240`, `leo-starlink1-opspf-v240`, `leo-starlink1-storm-opspf-v240` (imported with #55), `sagin-walker16-opspf-v240`, `sagin-starlink1-opspf-v240`, `sagin-starlink1-storm-opspf-v240` | the `opspf` rows, and any comparison with them: the harness could tell an arm an older link state after a newer one, so OPSPF took a working link for a failed one. Its PDR is understated by 0.8 to 3.7 percentage points, measured locally, see the issue | the rows of the other arms | swarm-routing/sim-tools#550 |
+| every cell with an `aomdv` arm: 11 `fanet-*`, 10 `vanet-*` and 12 `grid-*` cells (the six `*-v240` and the six `*-pc769`; #54 imports them in three parts) | the `aomdv` rows, and any comparison or rank that includes them: the arm stored one reverse path per discovery and gave up a route at its first broken link, so the rows are not AOMDV's. How far they are off is open until a rerun | the rows of the other arms | swarm-routing/sim-tools#309, swarm-routing/sim-tools#310 |
+
+The `aodv` arm, in legacy cells and in runs, is ns-3's own `aodv` model. When a
+link breaks, that model does not raise the destination's sequence number before it
+sends the route error, which RFC 3561 section 6.11 asks for as step 1
+(swarm-routing/sim-tools#577). Read the rows as ns-3's AODV. The effect is
+not measured on these cells. On ns-3.49, with 20 paired seeds and Nakagami
+fading, adding only that step raised AODV's PDR by 4.01 [3.16, 4.87] percentage
+points with `rwp` mobility and by 4.45 [3.41, 5.49] with `gaussmarkov`, and
+lowered its NRL by 21.68 and 26.73
+([measurement](https://github.com/swarm-routing/sim-tools/issues/577#issuecomment-8123262966)).
 
 ## Legacy (pre-org) data
 
