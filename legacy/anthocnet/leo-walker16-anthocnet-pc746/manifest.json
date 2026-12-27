@@ -1,0 +1,53 @@
+{
+  "schema_version": 2,
+  "provenance": "pre-org",
+  "cell": "leo-walker16-anthocnet-pc746",
+  "family": "leo",
+  "source": {
+    "repo": "swarm-routing/AntHocNet",
+    "tag": "v2.6.1",
+    "commit": "7faa3f9043a18d14913501a1d053201808c6041d",
+    "path": "results/cells/leo-walker16-anthocnet-pc746.txt",
+    "sha256": "4812fd15ece052fa95eff5458d595aa269be0e6237fbdaacf4a511b2d35b5d96"
+  },
+  "measured": [
+    {
+      "commit": "5b1c3d0820f62465716cf923d256c74ce47d7fe5",
+      "ref": "main",
+      "run_ids": [
+        40692306522
+      ],
+      "contains_fix": true,
+      "ancestry": "git"
+    }
+  ],
+  "images": [
+    {
+      "role": "run",
+      "ref": "ghcr.io/danieljoppi/ns3:3.48",
+      "digest": "sha256:8b5a0e308dd4bbb55b3124cfff18f24746ba598646f90f24d38a6e4bfdf06c65",
+      "verified": false,
+      "digest_source": "https://github.com/swarm-routing/AntHocNet/blob/77e71237e178966ee50962f0dd6333b1a9a9a571/docker/README.md",
+      "digest_read": "2026-11-11"
+    }
+  ],
+  "arms": [
+    {
+      "arm": "anthocnet",
+      "seeds": [
+        1,
+        2
+      ]
+    }
+  ],
+  "markers": {
+    "schema_version": 1
+  },
+  "defects": [
+    {
+      "kind": "seeds-below-20",
+      "detail": "anthocnet 2"
+    }
+  ],
+  "invalid": []
+}

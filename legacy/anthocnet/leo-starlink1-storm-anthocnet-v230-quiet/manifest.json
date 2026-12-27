@@ -1,0 +1,66 @@
+{
+  "schema_version": 2,
+  "provenance": "pre-org",
+  "cell": "leo-starlink1-storm-anthocnet-v230-quiet",
+  "family": "leo",
+  "source": {
+    "repo": "swarm-routing/AntHocNet",
+    "tag": "v2.6.1",
+    "commit": "7faa3f9043a18d14913501a1d053201808c6041d",
+    "path": "results/cells/leo-starlink1-storm-anthocnet-v230-quiet.txt",
+    "sha256": "1587382551292beb74957e8246dcdfb2c66d31d610fec91efdd093766d8d3cc7"
+  },
+  "measured": [
+    {
+      "commit": "dba9432d38162ecf570a1ab40521034d6c32e421",
+      "ref": "main",
+      "run_ids": [
+        39098403860
+      ],
+      "contains_fix": true,
+      "ancestry": "git"
+    }
+  ],
+  "images": [
+    {
+      "role": "run",
+      "ref": "ghcr.io/danieljoppi/ns3:3.48",
+      "digest": "sha256:8b5a0e308dd4bbb55b3124cfff18f24746ba598646f90f24d38a6e4bfdf06c65",
+      "verified": false,
+      "digest_source": "https://github.com/swarm-routing/AntHocNet/blob/77e71237e178966ee50962f0dd6333b1a9a9a571/docker/README.md",
+      "digest_read": "2026-11-11"
+    }
+  ],
+  "arms": [
+    {
+      "arm": "anthocnet",
+      "seeds": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20
+      ]
+    }
+  ],
+  "markers": {
+    "schema_version": 1
+  },
+  "defects": [],
+  "invalid": []
+}
