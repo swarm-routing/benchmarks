@@ -110,7 +110,10 @@ is a complete example (its digests and commits are made up).
      `.github`'s `main`, in `~/.cache/swarm-routing/ns3-image-lock`. To use
      another clone, pass `--ns3-lock DIR`, or set `NS3_IMAGE_LOCK_REPO`
      (`make ns3-lock` then fetches into it). A shallow clone is refused:
-     `make ns3-lock` deepens one.
+     `make ns3-lock` deepens one. An outdated clone is not detected, and
+     may accept an image the lock has since replaced: run `make ns3-lock`
+     before a direct `validate_run.py` call (`make check` and CI do), with
+     `NS3_LOCK_DIR=DIR` for a clone you pass as `--ns3-lock DIR`.
    - Without the clone, `check` and `all` fail; they do not skip the rule.
    - A run dated before the lock's first version predates the rule.
    - Legacy cells are never checked.
@@ -490,6 +493,23 @@ manifest says what it replaces:
 
 Open the issue first: it says what was wrong with the old run. Both runs stay
 in the repository.
+
+### Known issues
+
+A defect in a merged run that leaves its verdict right needs no new run. It gets
+a row here, and the run stays as it is.
+
+| Run | Affected | Not affected | Read instead | Issue |
+|---|---|---|---|---|
+| `2026-12-24-protocol-release-termite-v0-2-0` | the `mac`, `route`, `ttl` and `chan` shares of the `# drops termite` lines: they count drop events, not packets, so the line of `grid-rwp` adds up to 128 %, its PDR of 44 % included | PDR, delay, NRL, the verdict and `OVERVIEW.md`, and the other arms | the `term*` counts of the `##DROPID##` lines in the same file: one fate per packet | swarm-routing/Termite#347 |
+
+A legacy cell keeps what was published, and its manifest declares only the
+defects that the validator can recompute from the file. A defect of the harness
+gets a row here.
+
+| Legacy cells | Affected | Not affected | Issue |
+|---|---|---|---|
+| `leo-walker16-opspf-v240`, `leo-starlink1-opspf-v240`, `leo-starlink1-storm-opspf-v240` (imported with #55), `sagin-walker16-opspf-v240`, `sagin-starlink1-opspf-v240`, `sagin-starlink1-storm-opspf-v240` | the `opspf` rows, and any comparison with them: the harness could tell an arm an older link state after a newer one, so OPSPF took a working link for a failed one. Its PDR is understated by 0.8 to 3.7 percentage points, measured locally, see the issue | the rows of the other arms | swarm-routing/sim-tools#550 |
 
 ## Legacy (pre-org) data
 
