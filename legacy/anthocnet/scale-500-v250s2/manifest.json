@@ -1,0 +1,75 @@
+{
+  "schema_version": 2,
+  "provenance": "pre-org",
+  "cell": "scale-500-v250s2",
+  "family": "scale",
+  "source": {
+    "repo": "swarm-routing/AntHocNet",
+    "tag": "v2.6.1",
+    "commit": "7faa3f9043a18d14913501a1d053201808c6041d",
+    "path": "results/cells/scale-500-v250s2.txt",
+    "sha256": "15b273a703a2bb9aa3521c5d1a8dd822e850e57648a328526bc152f59d7f6307"
+  },
+  "measured": [
+    {
+      "commit": "5b1c3d0820f62465716cf923d256c74ce47d7fe5",
+      "ref": "main",
+      "run_ids": [
+        40689647761,
+        40690519382,
+        40690537235,
+        40690555799,
+        40690856300,
+        40690873836,
+        40690890805,
+        40691188935,
+        40691206102,
+        40691223970
+      ],
+      "contains_fix": true,
+      "ancestry": "git"
+    }
+  ],
+  "images": [
+    {
+      "role": "run",
+      "ref": "ghcr.io/danieljoppi/ns3:3.42-opt",
+      "digest": "sha256:af6b50155528164de33764f059a2736d31bf4cca1c4778009c93fb6620ddc95e",
+      "verified": false,
+      "digest_source": "https://github.com/swarm-routing/AntHocNet/blob/77e71237e178966ee50962f0dd6333b1a9a9a571/docker/README.md",
+      "digest_read": "2026-11-11"
+    }
+  ],
+  "arms": [
+    {
+      "arm": "anthocnet",
+      "seeds": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20
+      ]
+    }
+  ],
+  "markers": {
+    "schema_version": 1
+  },
+  "defects": [],
+  "invalid": []
+}
