@@ -543,6 +543,14 @@ with the entries of the manifest's `supersedes`. A cell that is here already is
 refused: before its merge, remove its directory from your branch and import
 again with the option. After the merge it cannot be added.
 
+**At most 48 cells per PR.** A cell is two files, and CodeRabbit refuses to
+review a PR with more than 100 files. Split a larger family over several PRs,
+one after the other: import it, remove the directories of the cells that wait,
+and regenerate the index with `python3 -I tools/import_anthocnet.py index`. The
+next PR runs the same import, which skips the merged cells. Keep a cell and the
+one it replaces in the same PR, or import the replaced one first. FILE names
+only cells that the import adds.
+
 ## Releases
 
 The dataset is released in versions, each tagged `vX.Y.Z` and archived on
