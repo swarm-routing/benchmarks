@@ -539,8 +539,9 @@ python3 -I tools/validate_run.py legacy all
 
 When a cell replaces an earlier one, or a part of it (its header says so), add
 `--supersedes FILE` to the import. FILE is a JSON object, `{cell: [entry, ...]}`,
-with the entries of the manifest's `supersedes`. It cannot be added after the
-merge.
+with the entries of the manifest's `supersedes`. A cell that is here already is
+refused: before its merge, remove its directory from your branch and import
+again with the option. After the merge it cannot be added.
 
 ## Releases
 

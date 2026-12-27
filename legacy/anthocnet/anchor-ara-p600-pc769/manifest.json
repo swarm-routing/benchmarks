@@ -1,0 +1,64 @@
+{
+  "schema_version": 2,
+  "provenance": "pre-org",
+  "cell": "anchor-ara-p600-pc769",
+  "family": "anchor",
+  "source": {
+    "repo": "swarm-routing/AntHocNet",
+    "tag": "v2.6.1",
+    "commit": "7faa3f9043a18d14913501a1d053201808c6041d",
+    "path": "results/cells/anchor-ara-p600-pc769.txt",
+    "sha256": "7a414cad05091157a77c37e1120e9b2b444a0e3f74831656f40574fd27350eb3"
+  },
+  "measured": [
+    {
+      "commit": "5847520f164570aae30d8ddf330872ed175a0f00",
+      "ref": "claude/next-release-finalization-2t0xkc",
+      "run_ids": [
+        40828731410
+      ],
+      "contains_fix": true,
+      "ancestry": "git"
+    }
+  ],
+  "images": [
+    {
+      "role": "run",
+      "ref": "ghcr.io/danieljoppi/ns3:3.42-opt",
+      "digest": "sha256:af6b50155528164de33764f059a2736d31bf4cca1c4778009c93fb6620ddc95e",
+      "verified": false,
+      "digest_source": "https://github.com/swarm-routing/AntHocNet/blob/77e71237e178966ee50962f0dd6333b1a9a9a571/docker/README.md",
+      "digest_read": "2026-11-11"
+    }
+  ],
+  "arms": [
+    {
+      "arm": "aodv",
+      "seeds": [
+        1,
+        2
+      ]
+    },
+    {
+      "arm": "ara",
+      "seeds": [
+        1,
+        2
+      ]
+    }
+  ],
+  "markers": {
+    "schema_version": 1
+  },
+  "defects": [
+    {
+      "kind": "sd-check",
+      "detail": "1 of 10 '# stddev' values not reproduced from the ##RUN## rows: ara pdr"
+    },
+    {
+      "kind": "seeds-below-20",
+      "detail": "aodv 2, ara 2"
+    }
+  ],
+  "invalid": []
+}
