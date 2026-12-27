@@ -1,0 +1,60 @@
+{
+  "schema_version": 2,
+  "provenance": "pre-org",
+  "cell": "anchor-qrouting-high-pc769",
+  "family": "anchor",
+  "source": {
+    "repo": "swarm-routing/AntHocNet",
+    "tag": "v2.6.1",
+    "commit": "7faa3f9043a18d14913501a1d053201808c6041d",
+    "path": "results/cells/anchor-qrouting-high-pc769.txt",
+    "sha256": "da26f73e7b839ebae4f70b4467c451490f8873a40d232953ad5a65ca684e564c"
+  },
+  "measured": [
+    {
+      "commit": "5847520f164570aae30d8ddf330872ed175a0f00",
+      "ref": "claude/next-release-finalization-2t0xkc",
+      "run_ids": [
+        40829627304
+      ],
+      "contains_fix": true,
+      "ancestry": "git"
+    }
+  ],
+  "images": [
+    {
+      "role": "run",
+      "ref": "ghcr.io/danieljoppi/ns3:3.42-opt",
+      "digest": "sha256:af6b50155528164de33764f059a2736d31bf4cca1c4778009c93fb6620ddc95e",
+      "verified": false,
+      "digest_source": "https://github.com/swarm-routing/AntHocNet/blob/77e71237e178966ee50962f0dd6333b1a9a9a571/docker/README.md",
+      "digest_read": "2026-11-11"
+    }
+  ],
+  "arms": [
+    {
+      "arm": "oracle",
+      "seeds": [
+        1,
+        2
+      ]
+    },
+    {
+      "arm": "qrouting",
+      "seeds": [
+        1,
+        2
+      ]
+    }
+  ],
+  "markers": {
+    "schema_version": 1
+  },
+  "defects": [
+    {
+      "kind": "seeds-below-20",
+      "detail": "oracle 2, qrouting 2"
+    }
+  ],
+  "invalid": []
+}
