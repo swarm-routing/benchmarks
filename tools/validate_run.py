@@ -114,6 +114,7 @@ import json
 import math
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -448,6 +449,8 @@ def cell_settings(texts, numeric=()):
                 out.update(dict.fromkeys(rows, frozenset(block)))
                 block, rows = fields("", _kv(body).items()), []
             elif name == "ARGS":
+                with contextlib.suppress(ValueError):  # bad quoting: reported by cell_errors
+                    toks = shlex.split(body)
                 opts = [t[2:].partition("=") for t in toks if t.startswith("--")]
                 block |= fields("--", [(k, v if eq else "true") for k, eq, v in opts])
             elif name == "RUN" and len(toks) > 1 and toks[0].isdecimal():
@@ -572,7 +575,10 @@ def args_errors(where, body, config, scen, m):
     parameter it carries, each one its block's ##CONFIG## line (`config`) does not
     carry, and its --protocols, when it has one, against the arms."""
     errs = []
-    toks = body.split()
+    try:
+        toks = shlex.split(body)  # as sim-tools' campaign.py reads the same command
+    except ValueError as e:
+        return [f"{where}: malformed ##ARGS## line: {e}: {body}"]
     program = toks[0] if toks else ""
     if program != m["harness"]["program"]:
         errs.append(
@@ -3424,6 +3430,18 @@ def self_test():
     )
     edit, cell = with_command("--protocols=ara,aodv", "--protocols=aodv,ara")
     case("##ARGS## protocols in another order", None, edit, cell=cell)
+    # quoted as the producer's shlex.split() reads it (#97)
+    edit, cell = with_command("--time=900", '--time="900"')
+    case("##ARGS## with a quoted value", None, edit, cell=cell)
+    edit, cell = with_command("--time=900", '--time="900')
+    case(
+        "##ARGS## with an unbalanced quote", "malformed ##ARGS## line: No closing", edit, cell=cell
+    )
+    for name, value in (("quoted", '"900"'), ("with an unbalanced quote", '"900')):
+        got = cell_settings([f"##CONFIG## x=1\n##ARGS## p --time={value}\n##RUN## 1 ara 1\n"])
+        want = frozenset({"x=1", "--time=900" if name == "quoted" else '--time="900'})
+        if got != {("ara", 1): want}:
+            failures.append(f"cell_settings, a value {name}: got {got}")
     # the directory and the files
     with tempfile.TemporaryDirectory() as root:
         run = _make_run(root, fresh(), _cell(fresh(), arms, seeds))
