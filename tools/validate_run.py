@@ -1684,7 +1684,8 @@ def legacy_index(source_dir):
     by = {}
     for m in ms:
         for s in m.get("supersedes", []):
-            by.setdefault(s["target"], []).append(f"`legacy/{src}/{m['cell']}` ({s['scope']})")
+            scope = " ".join(s["scope"].splitlines())  # one table row
+            by.setdefault(s["target"], []).append(f"`legacy/{src}/{m['cell']}` ({scope})")
     lines = [
         f"# Legacy (pre-org) cells: {src}",
         "",
