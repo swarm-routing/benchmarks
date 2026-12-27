@@ -211,7 +211,15 @@ def import_family(
             planned.append((m, data))
     supersedes = supersedes or {}
     for cell in sorted(set(supersedes) - {m["cell"] for m, _data in planned}):
-        problems.append(f"--supersedes names {cell}, which this import does not add")
+        problems.append(
+            f"--supersedes names {cell}, which this import does not add"
+            + (
+                ": it is here already. If it is not merged yet, remove its directory and import"
+                " again; a merged cell stays as it is (golden rule 10)"
+                if os.path.isfile(os.path.join(dest, cell, vr.MANIFEST))
+                else ""
+            )
+        )
     schema = vr.load_json(vr.LEGACY_SCHEMA_PATH)
     here = {m["cell"] for m, _data in planned}
     for m, _data in planned:
@@ -371,7 +379,11 @@ def self_test():
             err and err.count("bench_parse does not report it") == 2,
             err,
         )
-        entry = {"target": "legacy/anthocnet/fam-pre", "scope": "OLSR's pdr", "issue": vr.ISSUE_460}
+        entry = {
+            "target": "legacy/anthocnet/fam-pre",
+            "scope": "OLSR's\npdr\r(all seeds)",
+            "issue": vr.ISSUE_460,
+        }
         for what, sup, needle in (
             ("a cell it does not add", {"fam-no": [entry]}, "names fam-no, which this import"),
             (
@@ -447,14 +459,18 @@ def self_test():
             expect("supersedes is recorded", ok["supersedes"] == [entry])
             expect("only where it was named", "supersedes" not in pre)
             expect(
-                "the index names the newer cell and its scope",
+                "the index names the newer cell and its scope, in one row",
                 [ln.split("|")[1].split("`")[1] for ln in index.split("\n") if "OLSR's pdr" in ln]
                 == ["fam-pre"]
-                and "`legacy/anthocnet/fam-ok` (OLSR's pdr)" in index,
+                and "`legacy/anthocnet/fam-ok` (OLSR's pdr (all seeds))" in index,
                 index,
             )
         n, err = run(src, "v0.2.0", "fam", pydir, **kw)
         expect("re-import is idempotent", n == 0 and err is None, err)
+        n, err = run(src, "v0.2.0", "fam", pydir, **kw, supersedes={"fam-ok": [entry]})
+        expect(
+            "supersedes: a cell here already names the retry", err and "import again" in err, err
+        )
         n, err = run(src, "v0.3.0", "fam", pydir, **kw)
         expect("a changed published cell is refused", err and "other bytes" in err, err)
         with open(os.path.join(src, "docker", "README.md"), "w", encoding="utf-8") as f:
