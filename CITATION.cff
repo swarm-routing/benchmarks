@@ -1,9 +1,13 @@
 # Citation File Format (https://citation-file-format.github.io), seeded by
-# swarm-routing/.github org-sync (`citation = true`; `citation_type` and
-# `[[references]]` in .github/org-sync.toml); the repository's own once
-# written. Commitizen keeps `version:` in step (`.cz.toml` version_files
-# "CITATION.cff:^version:"); swarm-routing/.github tools/zenodo reads the
-# concept DOI from `doi:` once the first release is archived on Zenodo.
+# swarm-routing/.github org-sync (`citation = true` and `citation_type` in
+# .github/org-sync.toml); the repository's own once written: `apply` leaves an
+# existing file alone. The seed's `references` come from docs/references.bib,
+# or from the config's `[[references]]` while the bib has no entry; after a
+# change to the bib run `org_sync.py citation-refs`, which rewrites only them.
+# Commitizen keeps `version:` in step (`.cz.toml` version_files
+# "CITATION.cff:^version:");
+# swarm-routing/.github tools/zenodo reads the concept DOI from `doi:` once the
+# first release is archived on Zenodo.
 cff-version: 1.2.0
 message: "If you use these data, please cite the dataset version (its DOI) and the run directory, using the metadata below."
 title: "benchmarks"
