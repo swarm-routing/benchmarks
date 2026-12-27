@@ -502,6 +502,14 @@ a row here, and the run stays as it is.
 |---|---|---|---|---|
 | `2026-12-24-protocol-release-termite-v0-2-0` | the `mac`, `route`, `ttl` and `chan` shares of the `# drops termite` lines: they count drop events, not packets, so the shares of `grid-rwp` add up to 128 % | PDR, delay, NRL, the verdict and `OVERVIEW.md`, and the other arms | the `term*` counts of the `##DROPID##` lines in the same file: one fate per packet | swarm-routing/Termite#347 |
 
+A legacy cell keeps what was published, and its manifest declares only the
+defects that the validator can recompute from the file. A defect of the harness
+gets a row here.
+
+| Legacy cells | Affected | Not affected | Issue |
+|---|---|---|---|
+| `leo-walker16-opspf-v240`, `leo-starlink1-opspf-v240`, `leo-starlink1-storm-opspf-v240` (imported with #55), `sagin-walker16-opspf-v240`, `sagin-starlink1-opspf-v240`, `sagin-starlink1-storm-opspf-v240` | the `opspf` rows, and any comparison with them: the harness could tell an arm an older link state after a newer one, so OPSPF took a working link for a failed one. Its PDR is understated; the size is being measured | the rows of the other arms | swarm-routing/sim-tools#550 |
+
 ## Legacy (pre-org) data
 
 [`legacy/`](legacy/) keeps the numbers measured before this repository's run
