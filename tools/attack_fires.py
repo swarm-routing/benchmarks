@@ -23,7 +23,8 @@ no check. An arm's line is
 
 from its `##DIAG## <seed> <arm> attack` line (sim-tools docs/markers.md). An arm
 whose attackers relay more frames than its `##DROPID##` line says were sent is
-not measurable either: they act on frames they only overheard. Exit 0
+not measurable either: they act on frames they only overheard. Nor is one whose
+attackers drop more than they relay. Exit 0
 when the attack fires on every arm, 1 when it does not on one, 2 on a usage
 error. This is no result: nothing here is recorded under runs/. Stdlib and
 docker only.
@@ -100,6 +101,8 @@ def judge(arm, seed, rc, text):
         return False, f"NOT MEASURABLE  {arm} malformed attack line: {hits[0]}"
     if int(dropped) == 0:
         return False, f"NOT MEASURABLE  {arm} the attackers dropped nothing (relayed={relayed})"
+    if int(dropped) > int(relayed):
+        return False, f"NOT MEASURABLE  {arm} dropped={dropped} of only relayed={relayed}"
     # An attacker is asked to forward at most every data frame sent (hopTx).
     # More means it also counts, and drops, frames it only overheard.
     sent = re.findall(
@@ -185,6 +188,9 @@ def self_test():
         judge("a", 1, 0, "##DIAG## 1 a attack relayed=x dropped=2\n")[0],
         False,
     )
+    for relayed, dropped, fires in ((5, 2, True), (5, 6, False), (0, 5, False)):
+        text = f"##DROPID## 1 a hopTx=9\n##DIAG## 1 a attack relayed={relayed} dropped={dropped}\n"
+        expect(f"{dropped} drops of {relayed}", judge("a", 1, 0, text)[0], fires)
     expect("attackers", attackers("--blackhole=1,2 --grayhole=3,4,5,0.5 --x=9,9"), 5)
     expect("attacker-free flags", attackers("--blackhole= --grayhole= --diag"), 0)
     more = {**plan["cells"], "more": {"args": "--grayhole=1,2,3,0.5"}}

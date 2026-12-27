@@ -59,8 +59,9 @@ What a full check enforces:
     those parameters unchecked;
   - per scenario with attackers, every arm has its attack line for every seed
     (##DIAG## <seed> <arm> attack relayed= dropped=), the attackers dropped
-    something of it over the seeds, a blackhole everything it was asked to
-    forward, and no seed has them relaying more frames than were sent: otherwise the arm is not measurable (#117);
+    something of it over the seeds and never more than they were asked to
+    forward, a blackhole all of that, and no seed has them relaying more frames
+    than were sent: otherwise the arm is not measurable (#117);
   - every ##PROV## line names the base digest, the campaign-image digest and
     every module commit, and no other digest or commit;
   - a supersedes entry names an existing run;
@@ -513,7 +514,13 @@ def attack_errors(scen, seeds, texts):
                 f"{where}: attack lines for seeds {_ranges(set(got) - set(seeds))}, "
                 "not the manifest's"
             )
-        kept = {s for s, (relayed, dropped) in got.items() if dropped != relayed}
+        excess = {s for s, (relayed, dropped) in got.items() if dropped > relayed}
+        if excess:
+            errs.append(
+                f"{where}: the attackers dropped more packets than they were asked to "
+                f"forward (seeds {_ranges(excess)})"
+            )
+        kept = {s for s, (relayed, dropped) in got.items() if dropped < relayed}
         if kept and "grayhole" not in attacker_params(scen["parameters"]):
             errs.append(f"{where}: a blackhole forwarded data (seeds {_ranges(kept)})")
         # An attacker is asked to forward at most every data frame sent.
@@ -3239,6 +3246,23 @@ def self_test():
             extra_files=control,
             cell=lambda m, lines=lines: _cell(m, arms, seeds, extra=lines).replace(
                 "firstRun=1\n", "firstRun=1 blackhole=24,25\n", 1
+            ),
+        )
+    for kind, value, keys in (
+        ("blackhole", "24,25", " blackhole=24,25"),
+        ("grayhole", "24,25,0.5", " grayhole=24,25 grayholeDrop=0.5"),
+    ):
+        lines = attack_lines(
+            relay=lambda a, s: 0 if (a, s) == (first, seeds[1]) else 5, drop=lambda a, s: 5
+        )
+        case(
+            f"attacked cell: a {kind} that drops more than it relays",
+            f"{first}: not measurable: the attackers dropped more packets than they were "
+            f"asked to forward (seeds {seeds[1]})",
+            with_control(setp(["scenarios", 0, "parameters", kind], value)),
+            extra_files=control,
+            cell=lambda m, lines=lines, keys=keys: _cell(m, arms, seeds, extra=lines).replace(
+                "firstRun=1\n", f"firstRun=1{keys}\n", 1
             ),
         )
     hole = setp(["scenarios", 0, "parameters", "blackhole"], "24,25")
