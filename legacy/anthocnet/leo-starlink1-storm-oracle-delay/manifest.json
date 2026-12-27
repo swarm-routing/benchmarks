@@ -1,0 +1,66 @@
+{
+  "schema_version": 2,
+  "provenance": "pre-org",
+  "cell": "leo-starlink1-storm-oracle-delay",
+  "family": "leo",
+  "source": {
+    "repo": "swarm-routing/AntHocNet",
+    "tag": "v2.6.1",
+    "commit": "7faa3f9043a18d14913501a1d053201808c6041d",
+    "path": "results/cells/leo-starlink1-storm-oracle-delay.txt",
+    "sha256": "b1838276adbfff19748e87db14e886218e576e6c4050f6daa9fb87124fee9cf4"
+  },
+  "measured": [
+    {
+      "commit": "0b5a65ad6c61fa79149b6a1d20e26865c5a66a51",
+      "ref": "claude/anthocnet-project-review-2brrrv",
+      "run_ids": [
+        37827462965
+      ],
+      "contains_fix": true,
+      "ancestry": "git"
+    }
+  ],
+  "images": [
+    {
+      "role": "run",
+      "ref": "ghcr.io/danieljoppi/ns3:3.48",
+      "digest": "sha256:8b5a0e308dd4bbb55b3124cfff18f24746ba598646f90f24d38a6e4bfdf06c65",
+      "verified": false,
+      "digest_source": "https://github.com/swarm-routing/AntHocNet/blob/77e71237e178966ee50962f0dd6333b1a9a9a571/docker/README.md",
+      "digest_read": "2026-11-11"
+    }
+  ],
+  "arms": [
+    {
+      "arm": "oracle-delay",
+      "seeds": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20
+      ]
+    }
+  ],
+  "markers": {
+    "schema_version": 1
+  },
+  "defects": [],
+  "invalid": []
+}
