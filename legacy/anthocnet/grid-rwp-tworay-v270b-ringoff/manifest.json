@@ -1,0 +1,62 @@
+{
+  "schema_version": 2,
+  "provenance": "pre-org",
+  "cell": "grid-rwp-tworay-v270b-ringoff",
+  "family": "grid",
+  "source": {
+    "repo": "swarm-routing/AntHocNet",
+    "tag": "v2.7.0",
+    "commit": "3a01ac8f5f028ac5478261b8b9d37b36565b8f10",
+    "path": "results/cells/grid-rwp-tworay-v270b-ringoff.txt",
+    "sha256": "6fa0e515538852674a7836de93754aca3862e505a954e7169072d4c14182b0ca"
+  },
+  "measured": [
+    {
+      "commit": "a728cf4cf4d46f1433b806c25b20a50b19c7ff59",
+      "ref": "main",
+      "run_ids": [
+        41068345057,
+        41068364364
+      ],
+      "contains_fix": true,
+      "ancestry": "git"
+    }
+  ],
+  "images": [
+    {
+      "role": "run",
+      "ref": "ghcr.io/danieljoppi/ns3:3.42-opt",
+      "digest": "sha256:af6b50155528164de33764f059a2736d31bf4cca1c4778009c93fb6620ddc95e",
+      "verified": false,
+      "digest_source": "https://github.com/swarm-routing/AntHocNet/blob/77e71237e178966ee50962f0dd6333b1a9a9a571/docker/README.md",
+      "digest_read": "2026-11-11"
+    }
+  ],
+  "arms": [
+    {
+      "arm": "beeadhoc",
+      "seeds": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10
+      ]
+    }
+  ],
+  "markers": {
+    "schema_version": 1
+  },
+  "defects": [
+    {
+      "kind": "seeds-below-20",
+      "detail": "beeadhoc 10"
+    }
+  ],
+  "invalid": []
+}

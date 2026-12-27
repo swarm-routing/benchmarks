@@ -1,0 +1,185 @@
+{
+  "schema_version": 2,
+  "provenance": "pre-org",
+  "cell": "grid-gaussmarkov-tworay-g460",
+  "family": "grid",
+  "source": {
+    "repo": "swarm-routing/AntHocNet",
+    "tag": "v2.7.0",
+    "commit": "3a01ac8f5f028ac5478261b8b9d37b36565b8f10",
+    "path": "results/cells/grid-gaussmarkov-tworay-g460.txt",
+    "sha256": "2cd1aecc7f7dbe59cd57e4d862a88aa0dbe77f2009321e653ec20f024e2c10df"
+  },
+  "measured": [
+    {
+      "commit": "00ae02f5b0c16fc2800d060b01c7ecc70b4e3439",
+      "ref": "main",
+      "run_ids": [
+        43065816895,
+        43065881369
+      ],
+      "contains_fix": true,
+      "ancestry": "git"
+    }
+  ],
+  "images": [
+    {
+      "role": "run",
+      "ref": "ghcr.io/swarm-routing/anthocnet-ns3-campaign",
+      "digest": "sha256:65cd973a7dfa3b8b2809e3b0059a483a1109c022f6e0a309e1651fe761f327e9",
+      "verified": true
+    },
+    {
+      "role": "base",
+      "ref": "ghcr.io/swarm-routing/ns3-dev:3.48-optimized-fb7596b",
+      "digest": "sha256:5585a93c5cea1980592539e2d26a4e111e0ff4b0cc63b3dfd6ea5de459d80d3f",
+      "verified": true
+    }
+  ],
+  "arms": [
+    {
+      "arm": "anthocnet",
+      "seeds": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20
+      ]
+    },
+    {
+      "arm": "aodv",
+      "seeds": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20
+      ]
+    },
+    {
+      "arm": "dsdv",
+      "seeds": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20
+      ]
+    },
+    {
+      "arm": "olsr",
+      "seeds": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20
+      ]
+    },
+    {
+      "arm": "oracle",
+      "seeds": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20
+      ]
+    }
+  ],
+  "markers": {
+    "schema_version": 1
+  },
+  "defects": [],
+  "invalid": [],
+  "supersedes": [
+    {
+      "target": "https://github.com/swarm-routing/AntHocNet/blob/6d5158ddb41b33a84b856a3430bff856e1e3128c/docs/benchmarks/grid.md",
+      "scope": "the gaussmarkov tworay rows of the phase-3 matched-hop and matched-latency tables",
+      "issue": "https://github.com/swarm-routing/AntHocNet/issues/460",
+      "pr": "https://github.com/swarm-routing/AntHocNet/pull/933"
+    },
+    {
+      "target": "https://github.com/swarm-routing/AntHocNet/blob/3a01ac8f5f028ac5478261b8b9d37b36565b8f10/docs/benchmarks/grid.md",
+      "scope": "the gaussmarkov tworay rows of the matched-hop and matched-latency tables measured at 4611bbb",
+      "issue": "https://github.com/swarm-routing/AntHocNet/issues/460",
+      "pr": "https://github.com/swarm-routing/AntHocNet/pull/933"
+    }
+  ]
+}
