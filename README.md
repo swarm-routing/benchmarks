@@ -508,7 +508,7 @@ gets a row here.
 
 | Legacy cells | Affected | Not affected | Issue |
 |---|---|---|---|
-| `leo-walker16-opspf-v240`, `leo-starlink1-opspf-v240`, `leo-starlink1-storm-opspf-v240` (imported with #55), `sagin-walker16-opspf-v240`, `sagin-starlink1-opspf-v240`, `sagin-starlink1-storm-opspf-v240` | the `opspf` rows, and any comparison with them: the harness could tell an arm an older link state after a newer one, so OPSPF took a working link for a failed one. Its PDR is understated; the size is being measured | the rows of the other arms | swarm-routing/sim-tools#550 |
+| `leo-walker16-opspf-v240`, `leo-starlink1-opspf-v240`, `leo-starlink1-storm-opspf-v240` (imported with #55), `sagin-walker16-opspf-v240`, `sagin-starlink1-opspf-v240`, `sagin-starlink1-storm-opspf-v240` | the `opspf` rows, and any comparison with them: the harness could tell an arm an older link state after a newer one, so OPSPF took a working link for a failed one. Its PDR is understated by 0.8 to 3.7 percentage points, measured locally, see the issue | the rows of the other arms | swarm-routing/sim-tools#550 |
 
 ## Legacy (pre-org) data
 
