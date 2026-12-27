@@ -209,8 +209,8 @@ to blackhole and grayhole nodes:
   reported so, never as unharmed;
 - after the run, `validate_run.py` refuses it when an arm of an attacked cell is
   not measurable: an attack line is missing for a seed, the attackers dropped
-  nothing of the arm over all seeds, a blackhole forwarded data, or the
-  attackers relayed more frames than were sent.
+  nothing of the arm over all seeds, or more than they were asked to forward, a
+  blackhole forwarded data, or the attackers relayed more frames than were sent.
 
 A family may set `blocks`, the number of jobs a plan splits its seeds over, for
 a cell whose seeds do not fit one job.
@@ -515,8 +515,13 @@ gets a row here.
 The `aodv` arm, in legacy cells and in runs, is ns-3's own `aodv` model. When a
 link breaks, that model does not raise the destination's sequence number before it
 sends the route error, which RFC 3561 section 6.11 asks for as step 1
-(swarm-routing/sim-tools#577). Read the rows as ns-3's AODV; the effect on them is
-not measured.
+(swarm-routing/sim-tools#577). Read the rows as ns-3's AODV. The effect is
+not measured on these cells. On ns-3.49, with 20 paired seeds and Nakagami
+fading, adding only that step raised AODV's PDR by 4.01 [3.16, 4.87] percentage
+points with `rwp` mobility and by 4.45 [3.41, 5.49] with `gaussmarkov`, and
+lowered its NRL by 21.68 and 26.73. The slowest packets got slower: `delay99` rose
+by 564 ms and 1,059 ms, the mean delay by nothing and 10.9 ms
+([measurement](https://github.com/swarm-routing/sim-tools/issues/577#issuecomment-8123262966)).
 
 ## Legacy (pre-org) data
 
