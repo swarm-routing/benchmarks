@@ -84,7 +84,7 @@ jobs:
 
   quality:
     # ruff (org ruff.toml) + the self-test under coverage, report-only.
-    uses: swarm-routing/.github/.github/workflows/reusable-python-ci.yml@8700690c75f7462ec176277f2c703a2c6d2813ea # main@2026-12-29
+    uses: swarm-routing/.github/.github/workflows/reusable-python-ci.yml@a612464fe1a586ffd832bf6c9cb36a5e119c1f02 # main@2026-12-29
     with:
       paths: tools
       tests: tools/test_*.py
@@ -99,13 +99,13 @@ jobs:
     permissions:
       contents: read
       id-token: write
-    uses: swarm-routing/.github/.github/workflows/reusable-codecov.yml@8700690c75f7462ec176277f2c703a2c6d2813ea # main@2026-12-29
+    uses: swarm-routing/.github/.github/workflows/reusable-codecov.yml@a612464fe1a586ffd832bf6c9cb36a5e119c1f02 # main@2026-12-29
     with:
       artifact: python-coverage
       flags: python
 
   licence:
-    uses: swarm-routing/.github/.github/workflows/reusable-licence-check.yml@8700690c75f7462ec176277f2c703a2c6d2813ea # main@2026-12-29
+    uses: swarm-routing/.github/.github/workflows/reusable-licence-check.yml@a612464fe1a586ffd832bf6c9cb36a5e119c1f02 # main@2026-12-29
     with:
       dual-roots: 'tools/'
       core-roots: ''
