@@ -59,8 +59,9 @@ What a full check enforces:
     those parameters unchecked;
   - per scenario with attackers, every arm has its attack line for every seed
     (##DIAG## <seed> <arm> attack relayed= dropped=), the attackers dropped
-    something of it over the seeds, a blackhole everything it was asked to
-    forward, and no seed has them relaying more frames than were sent: otherwise the arm is not measurable (#117);
+    something of it over the seeds and never more than they were asked to
+    forward, a blackhole all of that, and no seed has them relaying more frames
+    than were sent: otherwise the arm is not measurable (#117);
   - every ##PROV## line names the base digest, the campaign-image digest and
     every module commit, and no other digest or commit;
   - a supersedes entry names an existing run;
@@ -113,6 +114,7 @@ import json
 import math
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -447,6 +449,8 @@ def cell_settings(texts, numeric=()):
                 out.update(dict.fromkeys(rows, frozenset(block)))
                 block, rows = fields("", _kv(body).items()), []
             elif name == "ARGS":
+                with contextlib.suppress(ValueError):  # bad quoting: reported by cell_errors
+                    toks = shlex.split(body)
                 opts = [t[2:].partition("=") for t in toks if t.startswith("--")]
                 block |= fields("--", [(k, v if eq else "true") for k, eq, v in opts])
             elif name == "RUN" and len(toks) > 1 and toks[0].isdecimal():
@@ -513,7 +517,13 @@ def attack_errors(scen, seeds, texts):
                 f"{where}: attack lines for seeds {_ranges(set(got) - set(seeds))}, "
                 "not the manifest's"
             )
-        kept = {s for s, (relayed, dropped) in got.items() if dropped != relayed}
+        excess = {s for s, (relayed, dropped) in got.items() if dropped > relayed}
+        if excess:
+            errs.append(
+                f"{where}: the attackers dropped more packets than they were asked to "
+                f"forward (seeds {_ranges(excess)})"
+            )
+        kept = {s for s, (relayed, dropped) in got.items() if dropped < relayed}
         if kept and "grayhole" not in attacker_params(scen["parameters"]):
             errs.append(f"{where}: a blackhole forwarded data (seeds {_ranges(kept)})")
         # An attacker is asked to forward at most every data frame sent.
@@ -565,7 +575,10 @@ def args_errors(where, body, config, scen, m):
     parameter it carries, each one its block's ##CONFIG## line (`config`) does not
     carry, and its --protocols, when it has one, against the arms."""
     errs = []
-    toks = body.split()
+    try:
+        toks = shlex.split(body)  # as sim-tools' campaign.py reads the same command
+    except ValueError as e:
+        return [f"{where}: malformed ##ARGS## line: {e}: {body}"]
     program = toks[0] if toks else ""
     if program != m["harness"]["program"]:
         errs.append(
@@ -1684,7 +1697,8 @@ def legacy_index(source_dir):
     by = {}
     for m in ms:
         for s in m.get("supersedes", []):
-            by.setdefault(s["target"], []).append(f"legacy/{src}/{m['cell']}")
+            scope = " ".join(s["scope"].splitlines())  # one table row
+            by.setdefault(s["target"], []).append(f"`legacy/{src}/{m['cell']}` ({scope})")
     lines = [
         f"# Legacy (pre-org) cells: {src}",
         "",
@@ -1732,7 +1746,7 @@ def legacy_index(source_dir):
             )
             or "-"
         )
-        sup = ", ".join(f"`{t}`" for t in sorted(by.get(f"legacy/{src}/{m['cell']}", []))) or "-"
+        sup = ", ".join(sorted(by.get(f"legacy/{src}/{m['cell']}", []))).replace("|", "\\|") or "-"
         lines.append(
             f"| {cellref(m)} | {m['family']} | {m['source']['tag']} | {meas} | {imgs} "
             f"| {defs} | {inv} | {sup} |"
@@ -3240,6 +3254,23 @@ def self_test():
                 "firstRun=1\n", "firstRun=1 blackhole=24,25\n", 1
             ),
         )
+    for kind, value, keys in (
+        ("blackhole", "24,25", " blackhole=24,25"),
+        ("grayhole", "24,25,0.5", " grayhole=24,25 grayholeDrop=0.5"),
+    ):
+        lines = attack_lines(
+            relay=lambda a, s: 0 if (a, s) == (first, seeds[1]) else 5, drop=lambda a, s: 5
+        )
+        case(
+            f"attacked cell: a {kind} that drops more than it relays",
+            f"{first}: not measurable: the attackers dropped more packets than they were "
+            f"asked to forward (seeds {seeds[1]})",
+            with_control(setp(["scenarios", 0, "parameters", kind], value)),
+            extra_files=control,
+            cell=lambda m, lines=lines, keys=keys: _cell(m, arms, seeds, extra=lines).replace(
+                "firstRun=1\n", f"firstRun=1{keys}\n", 1
+            ),
+        )
     hole = setp(["scenarios", 0, "parameters", "blackhole"], "24,25")
 
     def ran(old, new, text=control["cells/control.txt"]):
@@ -3399,6 +3430,18 @@ def self_test():
     )
     edit, cell = with_command("--protocols=ara,aodv", "--protocols=aodv,ara")
     case("##ARGS## protocols in another order", None, edit, cell=cell)
+    # quoted as the producer's shlex.split() reads it (#97)
+    edit, cell = with_command("--time=900", '--time="900"')
+    case("##ARGS## with a quoted value", None, edit, cell=cell)
+    edit, cell = with_command("--time=900", '--time="900')
+    case(
+        "##ARGS## with an unbalanced quote", "malformed ##ARGS## line: No closing", edit, cell=cell
+    )
+    for name, value in (("quoted", '"900"'), ("with an unbalanced quote", '"900')):
+        got = cell_settings([f"##CONFIG## x=1\n##ARGS## p --time={value}\n##RUN## 1 ara 1\n"])
+        want = frozenset({"x=1", "--time=900" if name == "quoted" else '--time="900'})
+        if got != {("ara", 1): want}:
+            failures.append(f"cell_settings, a value {name}: got {got}")
     # the directory and the files
     with tempfile.TemporaryDirectory() as root:
         run = _make_run(root, fresh(), _cell(fresh(), arms, seeds))
