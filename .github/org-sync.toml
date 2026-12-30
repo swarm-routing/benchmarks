@@ -54,6 +54,11 @@ homepage = "https://swarm-routing.github.io/projects/benchmarks/"
 topics = ["benchmarks", "reproducibility", "datasets", "ns-3", "network-simulation", "routing-protocol", "manet", "statistics"]
 ruleset = "data"
 required_checks = ["validate runs", "quality / python", "licence / licence", "check / org-sync", "title / title", "review / coderabbit"]
+# Run on main but gate nothing: reports (Scorecard, CodeQL, Sonar, Codecov), CodeRabbit's own
+# check run (review / coderabbit gates) and the main-only security-autofix and notify jobs
+# (swarm-routing/.github#177).
+# The release, label and dispatched jobs run on main's head too when they are started.
+optional_checks = ["analysis / Scorecard analysis", "Analyze (*)", "autofix / *", "codecov / upload", "codecov/patch", "CodeRabbit", "labels / *", "notify", "plan", "release / *", "run (*)", "SonarCloud Code Analysis"]
 # Merge through a merge queue (swarm-routing/.github#130); every workflow behind a required
 # check also runs on merge_group.
 merge_queue = true
