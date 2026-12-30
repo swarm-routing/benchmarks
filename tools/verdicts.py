@@ -160,7 +160,8 @@ def pin_of(path, pins=READERS):
 
 def load_manifest(run_dir):
     """The run's manifest, refused unless it matches its schema: the paths it
-    names are opened below, and the schema keeps them in the run directory."""
+    names are opened below, and the schema allows no absolute path and no `..`
+    component (it does not check symlinks)."""
     m = validate_run.load_json(os.path.join(run_dir, validate_run.MANIFEST))
     schema = validate_run.load_json(validate_run.SCHEMA_PATH)
     errs = validate_run.schema_errors(m, schema, schema)

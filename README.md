@@ -301,7 +301,8 @@ v1.3.0), `ns3_tool.bench_parse.paired_stats`. That function is the one
   pre-registration is any other URL (an issue, say), since its verdict could
   not be written.
 - **Manifest:** `verdicts.py` refuses a run whose manifest does not match its
-  schema, so no path it names leads out of the run directory.
+  schema. A path in it must be relative and have no `..` component. The schema
+  does not check whether a file in the run directory is a symlink.
 - **Legacy:** `legacy/` is never read (ADR-0003).
 
 ```bash
