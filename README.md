@@ -79,7 +79,9 @@ of a cell (a slice opens at each `##CONFIG## scenario=...` line; the
 `##ARGS##` stays optional in marker contract v1 (the dispatching workflow
 writes it for every cell today): a slice without one has its `commands` and
 the parameters `##CONFIG##` lacks unchecked. Requiring it is a change of the
-contract, so it belongs to version 2 (#33).
+contract, so it belongs to version 2 (#33). The line is read as a shell reads
+it (`--nNodes="50"` is `50`, #97), and it must stay so: a merged run never
+changes, so one admitted with quoted arguments always needs this reading.
 
 [`schemas/examples/manifest.example.json`](schemas/examples/manifest.example.json)
 is a complete example (its digests and commits are made up).
@@ -298,6 +300,9 @@ v1.3.0), `ns3_tool.bench_parse.paired_stats`. That function is the one
   with `reference` or a pinned suite. `validate_run.py` refuses a run whose
   pre-registration is any other URL (an issue, say), since its verdict could
   not be written.
+- **Manifest:** `verdicts.py` refuses a run whose manifest does not match its
+  schema. A path in it must be relative and have no `..` component. The schema
+  does not check whether a file in the run directory is a symlink.
 - **Legacy:** `legacy/` is never read (ADR-0003).
 
 ```bash
