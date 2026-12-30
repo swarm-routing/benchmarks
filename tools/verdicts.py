@@ -158,6 +158,17 @@ def pin_of(path, pins=READERS):
     return named
 
 
+def load_manifest(run_dir):
+    """The run's manifest, refused unless it matches its schema: the paths it
+    names are opened below, and the schema keeps them in the run directory."""
+    m = validate_run.load_json(os.path.join(run_dir, validate_run.MANIFEST))
+    schema = validate_run.load_json(validate_run.SCHEMA_PATH)
+    errs = validate_run.schema_errors(m, schema, schema)
+    if errs:
+        raise Refused(f"{run_dir}: " + "; ".join(errs))
+    return m
+
+
 def reference_of(run_dir, m, repo=REPO):
     """(reference arm, {arm: label}) from the run's pre-registration."""
     pre = m["preregistration"]
@@ -205,7 +216,7 @@ def paired(row, got, label):
 
 def run_losses(run_dir, reader, pin, repo=REPO):
     """The losses document of one run directory, or None without an attacked scenario."""
-    m = validate_run.load_json(os.path.join(run_dir, validate_run.MANIFEST))
+    m = load_manifest(run_dir)
     pairs, errs = validate_run.controls(m)
     if errs:
         raise Refused("; ".join(errs))
@@ -235,7 +246,7 @@ def run_losses(run_dir, reader, pin, repo=REPO):
 
 def run_verdict(run_dir, reader, pin, repo=REPO):
     """The verdict document of one run directory, by `reader`, the module of `pin`."""
-    m = validate_run.load_json(os.path.join(run_dir, validate_run.MANIFEST))
+    m = load_manifest(run_dir)
     reference, labels = reference_of(run_dir, m, repo)
     comparisons = []
     for scen in m["scenarios"]:
@@ -654,6 +665,32 @@ def self_test():
             failures.append("unpinned URL: not refused")
         except Refused as e:
             expect("unpinned URL", "neither a plan file nor a pinned suite" in str(e), True)
+    # a path that leaves the run directory, although the file it names exists
+    for name, make, edit in (
+        ("a cell", run_verdict, lambda m: m["files"][0].update(path="../out/a.txt")),
+        ("a plan", run_verdict, lambda m: m.update(preregistration={"path": "../out/plan.toml"})),
+        ("a cell, losses", run_losses, lambda m: m["files"][0].update(path="../out/a.txt")),
+    ):
+        with tempfile.TemporaryDirectory() as root:
+            run = _fixture(root, {"path": "plan.toml"})
+            outside = os.path.join(root, "runs", "out")
+            os.mkdir(outside)
+            shutil.copy(os.path.join(run, "cells", "a.txt"), outside)
+            shutil.copy(os.path.join(run, "plan.toml"), outside)
+            mp = os.path.join(run, validate_run.MANIFEST)
+            m = validate_run.load_json(mp)
+            m["scenarios"].append(
+                {**m["scenarios"][0], "name": "hole", "parameters": {"blackhole": "1"}}
+            )
+            m["files"].append({**m["files"][0], "scenario": "hole"})
+            edit(m)
+            with open(mp, "w", encoding="utf-8") as f:
+                json.dump(m, f)
+            try:
+                make(run, _Reader, READERS[-1])
+                failures.append(f"{name} outside the run directory: not refused")
+            except Refused as e:
+                expect(f"{name} outside the run directory", "does not match" in str(e), True)
     failures += _self_test_pins()
     try:
         load_reader(tempfile.gettempdir(), READERS[-1])
